@@ -254,6 +254,112 @@ async function handleApi(req, res, urlObj) {
       });
     }
 
+    // Восстановление прогресса игрока из Telegram CloudStorage / localStorage после сна или перезапуска Render Free
+    if (method === 'POST' && pathname === '/api/sync/restore') {
+      const body = await readJsonBody(req);
+      const completedOrders = Array.isArray(body.completed_lessons) ? body.completed_lessons : [];
+      const xp = Math.max(0, Math.min(500000, Number(body.xp || 0)));
+      const weeklyXp = Math.max(0, Math.min(500000, Number(body.weekly_xp || 0)));
+      const coins = Math.max(0, Math.min(500000, Number(body.coins || 0)));
+      const streakDays = Math.max(0, Math.min(3650, Number(body.streak_days || 0)));
+      const blitzBest = Math.max(0, Math.min(20, Number(body.blitz_best_score || 0)));
+      const chessWins = Math.max(0, Math.min(5000, Number(body.chess_wins || 0)));
+      const difficulty = ['beginner', 'intermediate', 'pro'].includes(body.difficulty) ? body.difficulty : user.difficulty;
+      const activeSkin = ['default', 'astronaut', 'wizard', 'cyber'].includes(body.active_skin_id)
+        ? body.active_skin_id
+        : user.active_skin_id;
+
+      const now = new Date().toISOString();
+      // Восстанавливаем пройденные уроки по order_num
+      const findLesson = db.prepare('SELECT id FROM lessons WHERE order_num = ?');
+      const upsertProg = db.prepare(`
+        INSERT INTO user_progress (user_id, lesson_id, best_score, stars, completed_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(user_id, lesson_id) DO UPDATE SET
+          best_score = MAX(best_score, excluded.best_score),
+          stars = MAX(stars, excluded.stars)
+      `);
+      for (const entry of completedOrders) {
+        const orderNum = Number(entry.order_num || entry);
+        const stars = Math.max(1, Math.min(3, Number(entry.stars || 3)));
+        const score = Math.max(1, Math.min(20, Number(entry.best_score || 5)));
+        const row = findLesson.get(orderNum);
+        if (row) upsertProg.run(user.telegram_id, row.id, score, stars, now);
+      }
+
+      // Восстанавливаем пройденные уроки шахмат
+      const chessLessons = Array.isArray(body.chess_lessons) ? body.chess_lessons : [];
+      for (const num of chessLessons) {
+        const n = Number(num);
+        if (n >= 1 && n <= 6) {
+          db.prepare('INSERT OR IGNORE INTO chess_lesson_progress (user_id, lesson_num, completed_at) VALUES (?, ?, ?)').run(
+            user.telegram_id,
+            n,
+            now
+          );
+        }
+      }
+
+      // Восстанавливаем открытые скины
+      const skins = Array.isArray(body.unlocked_skins) ? body.unlocked_skins : [];
+      for (const s of skins) {
+        if (['default', 'astronaut', 'wizard', 'cyber'].includes(s)) {
+          db.prepare('INSERT OR IGNORE INTO user_skins (user_id, skin_id, unlocked_at) VALUES (?, ?, ?)').run(
+            user.telegram_id,
+            s,
+            now
+          );
+        }
+      }
+
+      // Восстанавливаем PRO срок, если он был активен и позже серверного
+      let nextProUntil = user.pro_until;
+      if (body.pro_until && !Number.isNaN(Date.parse(body.pro_until))) {
+        const incomingMs = Date.parse(body.pro_until);
+        const currentMs = user.pro_until ? Date.parse(user.pro_until) : 0;
+        const maxAllowedMs = Date.now() + 400 * 86400_000;
+        if (incomingMs > currentMs && incomingMs <= maxAllowedMs) {
+          nextProUntil = new Date(incomingMs).toISOString();
+        }
+      }
+
+      const actualCompletedCount = db
+        .prepare('SELECT COUNT(*) as c FROM user_progress WHERE user_id = ?')
+        .get(user.telegram_id).c;
+
+      db.prepare(`
+        UPDATE users
+        SET xp = MAX(xp, ?),
+            weekly_xp = MAX(weekly_xp, ?),
+            coins = MAX(coins, ?),
+            streak_days = MAX(streak_days, ?),
+            blitz_best_score = MAX(blitz_best_score, ?),
+            chess_wins = MAX(COALESCE(chess_wins, 0), ?),
+            lessons_completed = MAX(lessons_completed, ?),
+            difficulty = ?,
+            active_skin_id = ?,
+            pro_until = ?
+        WHERE telegram_id = ?
+      `).run(
+        xp,
+        weeklyXp,
+        coins,
+        streakDays,
+        blitzBest,
+        chessWins,
+        actualCompletedCount,
+        difficulty,
+        activeSkin,
+        nextProUntil,
+        user.telegram_id
+      );
+
+      return sendJson(res, 200, {
+        restored: true,
+        user: getOrCreateUser({ id: user.telegram_id }),
+      });
+    }
+
     // Промокод PRO (работает для всех игроков 1 раз на аккаунт: /туки туки или туки туку -> +30 дней PRO)
     if (method === 'POST' && pathname === '/api/profile/redeem-owner-code') {
       const body = await readJsonBody(req);
@@ -349,12 +455,12 @@ async function handleApi(req, res, urlObj) {
       const mode = body.mode || 'lesson';
       const clientType = body.q_type || null;
 
-      // Синтетическая карточка match_pairs из обогащённого урока (id < 0)
-      if (questionId < 0 && clientType === 'match_pairs') {
+      // Синтетическая карточка match_pairs или teach из обогащённого урока (id < 0)
+      if (questionId < 0 && (clientType === 'match_pairs' || clientType === 'teach')) {
         return sendJson(res, 200, {
           correct: true,
           correct_index: 0,
-          explanation: 'Отлично! Все пары найдены верно.',
+          explanation: clientType === 'teach' ? 'Слова изучены! Переходим к практике.' : 'Отлично! Все пары найдены верно.',
           hearts: user.hearts,
           is_pro: user.is_pro,
         });
@@ -371,7 +477,10 @@ async function handleApi(req, res, urlObj) {
       let almost = false;
       let correctDisplay = opts[q.correct_index] || '';
 
-      if (qType === 'word_bank') {
+      if (qType === 'teach') {
+        isCorrect = true;
+        correctDisplay = 'Слова изучены';
+      } else if (qType === 'word_bank') {
         let expectedWords = meta.answer_words;
         if (!expectedWords) {
           const engQuote = (q.prompt || '').match(/«([A-Za-z0-9\s,'?!.-]+)»/);

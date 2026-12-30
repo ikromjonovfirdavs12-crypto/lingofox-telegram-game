@@ -1,186 +1,237 @@
-/* Богатая библиотека живых заданий в стиле Duolingo (9 форматов в каждом уроке!) */
+/* Богатая библиотека живых заданий в стиле Duolingo (с обучающей карточкой "Новые слова" для A1!) */
 
 function buildDuolingoLessonsPatch() {
   return {
-    // Урок 1 (Новичок): Приветствия — чередуем 7 разных форматов!
+    // Урок 1 (Новичок A1 — С ПОЛНОГО НУЛЯ): сначала учим 5 базовых слов с транскрипцией и звуком, потом тренируем ИМЕННО ИХ!
     1: [
       {
+        q_type: 'teach',
+        prompt: 'Новые слова урока — сначала выучим их!',
+        hint: 'Нажмите на динамик рядом со словом, чтобы услышать произношение',
+        options: ['Готово'],
+        correct_index: 0,
+        explanation: 'Отлично! Теперь закрепим эти 5 слов в короткой игре.',
+        meta: {
+          intro: 'Не волнуйтесь, если вы учите английский с нуля — сначала просто прочитайте и послушайте эти 5 слов:',
+          cards: [
+            { en: 'Hello', tr: 'хэлло́у', ru: 'Привет' },
+            { en: 'Good morning', tr: 'гуд мо́рнинг', ru: 'Доброе утро' },
+            { en: 'Thank you', tr: 'сэ́нк ю', ru: 'Спасибо' },
+            { en: 'Yes / No', tr: 'ес / но́у', ru: 'Да / Нет' },
+            { en: 'Goodbye', tr: 'гудба́й', ru: 'До свидания' },
+          ],
+        },
+      },
+      {
         q_type: 'choice',
-        prompt: 'Как переводится фраза «Good morning, my friend»?',
-        hint: 'Нажмите на подчёркнутые слова для контекстной подсказки',
-        options: ['Доброе утро, мой друг', 'Добрый вечер, коллега', 'Спокойной ночи, друг', 'До завтра, приятель'],
+        prompt: 'Как переводится слово «Hello»?',
+        hint: 'Мы только что учили его (читается «хэлло́у»)',
+        options: ['Привет', 'До свидания', 'Спасибо', 'Нет'],
         correct_index: 0,
-        explanation: '«Good morning» — доброе утро, «my friend» — мой друг.',
+        explanation: '«Hello» (хэлло́у) — самое популярное приветствие «Привет».',
         meta: {
-          phrase_en: 'Good morning, my friend',
-          word_hints: { Good: 'доброе', morning: 'утро', my: 'мой', friend: 'друг' },
-        },
-      },
-      {
-        q_type: 'word_bank',
-        prompt: 'Соберите перевод фразы: «Приятно с тобой познакомиться»',
-        hint: 'В наборе есть 2 лишних слова — будьте внимательны!',
-        options: ['Nice', 'to', 'meet', 'you', 'apple', 'today'],
-        correct_index: 0,
-        explanation: '«Nice to meet you» — вежливая фраза при знакомстве.',
-        meta: {
-          answer_words: ['Nice', 'to', 'meet', 'you'],
-          bank_words: ['meet', 'apple', 'Nice', 'you', 'today', 'to'],
-        },
-      },
-      {
-        q_type: 'fill_blank',
-        prompt: 'Вставьте пропущенное слово: «How ___ you today?»',
-        hint: 'С местоимением «you» всегда используется форма глагола to be во множественном числе',
-        options: ['is', 'are', 'am', 'be'],
-        correct_index: 1,
-        explanation: 'Правильно «How are you?» — с «you» всегда ставится «are».',
-        meta: {
-          sentence_before: 'How ',
-          sentence_after: ' you today?',
-          word_hints: { How: 'как', you: 'ты / вы', today: 'сегодня' },
+          phrase_en: 'Hello',
+          word_hints: { Hello: 'Привет (хэлло́у)' },
         },
       },
       {
         q_type: 'match_pairs',
-        prompt: 'Найдите пары: соедините английские слова и перевод',
-        hint: 'Нажмите слово слева, затем его перевод справа',
-        options: ['Hello', 'Thanks', 'Goodbye', 'Welcome'],
+        prompt: 'Найдите пары: соедините слова, которые вы только что выучили',
+        hint: 'Нажмите английское слово слева, затем его перевод справа',
+        options: ['Hello', 'Good morning', 'Thank you', 'Goodbye'],
         correct_index: 0,
-        explanation: 'Отлично! Вы закрепили 4 базовых слова приветствия.',
+        explanation: 'Супер! Вы уже узнаёте все 4 базовых выражения!',
         meta: {
           pairs: [
             ['Hello', 'Привет'],
-            ['Thanks', 'Спасибо'],
+            ['Good morning', 'Доброе утро'],
+            ['Thank you', 'Спасибо'],
             ['Goodbye', 'До свидания'],
-            ['Welcome', 'Добро пожаловать'],
           ],
-        },
-      },
-      {
-        q_type: 'listening',
-        prompt: 'Послушайте фразу и выберите верный перевод:',
-        hint: 'Нажмите синюю кнопку динамика (или 0.7x для медленной речи)',
-        options: ['Большое спасибо!', 'Извините, я опоздал', 'Где здесь выход?', 'Увидимся в понедельник'],
-        correct_index: 0,
-        explanation: 'Прозвучала фраза «Thank you very much!» — «Большое спасибо!».',
-        meta: {
-          audio_text: 'Thank you very much!',
-        },
-      },
-      {
-        q_type: 'dialogue',
-        prompt: 'Мини-диалог: выберите естественный ответ на реплику',
-        hint: 'Подумайте, как вежливо ответить на благодарность',
-        options: ['You are welcome!', 'Good night!', 'My name is coffee', 'Yesterday'],
-        correct_index: 0,
-        explanation: 'На «Thank you!» носители отвечают «You are welcome!» («Пожалуйста / Не за что»).',
-        meta: {
-          speaker: 'Алекс (новый знакомый)',
-          lines: [
-            { from: 'bot', en: 'Hi! Thank you so much for your help!', ru: 'Привет! Большое спасибо за твою помощь!' },
-          ],
-          word_hints: { help: 'помощь', much: 'очень / много' },
-        },
-      },
-      {
-        q_type: 'free_text',
-        prompt: 'Напишите перевод на английский: «Доброе утро»',
-        hint: 'Не переживайте за регистр или мелкую опечатку — мы проверяем смысл!',
-        options: ['Good morning'],
-        correct_index: 0,
-        explanation: 'Правильно: «Good morning».',
-        meta: {
-          display_answer: 'Good morning',
-          accepted: ['good morning', 'morning', 'good morning!'],
-        },
-      },
-    ],
-
-    // Урок 2 (Новичок): Еда и кафе — включая Исправь ошибку и Голосовой ответ!
-    2: [
-      {
-        q_type: 'dialogue',
-        prompt: 'Мини-диалог в кофейне: закажите чашку кофе',
-        hint: 'Выберите вежливую форму заказа',
-        options: ['I would like a cup of coffee, please', 'I am a coffee table', 'Close the cafe now', 'No water yesterday'],
-        correct_index: 0,
-        explanation: '«I would like...» — самая вежливая и естественная фраза для заказа.',
-        meta: {
-          speaker: 'Бариста',
-          lines: [{ from: 'bot', en: 'Good morning! What can I get for you today?', ru: 'Доброе утро! Что вам приготовить сегодня?' }],
-          word_hints: { get: 'принести / приготовить', today: 'сегодня' },
         },
       },
       {
         q_type: 'word_bank',
-        prompt: 'Соберите фразу: «Счёт, пожалуйста»',
-        hint: 'В кофейне в конце ужина',
-        options: ['The', 'bill', 'please', 'sleep', 'cold'],
+        prompt: 'Соберите из слов фразу: «Доброе утро»',
+        hint: 'Вспомните 2 слова из карточки (одно слово лишнее)',
+        options: ['Good', 'morning', 'No'],
         correct_index: 0,
-        explanation: '«The bill, please» (или «Check, please») — «Счёт, пожалуйста».',
+        explanation: '«Good morning» (гуд мо́рнинг) — «Доброе утро».',
         meta: {
-          answer_words: ['The', 'bill', 'please'],
-          bank_words: ['bill', 'sleep', 'The', 'cold', 'please'],
+          answer_words: ['Good', 'morning'],
+          bank_words: ['morning', 'No', 'Good'],
+        },
+      },
+      {
+        q_type: 'listening',
+        prompt: 'Послушайте слово и выберите верный перевод:',
+        hint: 'Нажмите синюю кнопку, чтобы услышать ещё раз',
+        options: ['Спасибо', 'Привет', 'До свидания', 'Нет'],
+        correct_index: 0,
+        explanation: 'Прозвучало «Thank you» (сэ́нк ю) — «Спасибо».',
+        meta: {
+          audio_text: 'Thank you',
+        },
+      },
+      {
+        q_type: 'fill_blank',
+        prompt: 'Вставьте пропущенное слово: «___ morning!» (Доброе утро!)',
+        hint: 'Первое слово во фразе «Доброе утро»',
+        options: ['Good', 'No', 'Bye', 'Yes'],
+        correct_index: 0,
+        explanation: '«Good morning!» — «Доброе утро!».',
+        meta: {
+          sentence_before: '',
+          sentence_after: ' morning!',
+          word_hints: { morning: 'утро (мо́рнинг)' },
+        },
+      },
+      {
+        q_type: 'dialogue',
+        prompt: 'Мини-диалог: поздоровайтесь в ответ утром',
+        hint: 'Собеседник сказал вам «Hello!»',
+        options: ['Hello! Good morning!', 'Goodbye!', 'No, thank you', 'No'],
+        correct_index: 0,
+        explanation: 'Отличный дружелюбный ответ утром: «Hello! Good morning!».',
+        meta: {
+          speaker: 'Новый друг',
+          lines: [{ from: 'bot', en: 'Hello!', ru: 'Привет!' }],
+          word_hints: { Hello: 'Привет' },
+        },
+      },
+      {
+        q_type: 'free_text',
+        prompt: 'Напишите по-английски слово «Привет»',
+        hint: 'Вы учили его в самом начале урока (5 букв, начинается на H)',
+        options: ['Hello'],
+        correct_index: 0,
+        explanation: 'Правильно: «Hello» (или коротко «Hi»).',
+        meta: {
+          display_answer: 'Hello',
+          accepted: ['hello', 'hi', 'hello!'],
+        },
+      },
+    ],
+
+    // Урок 2 (Новичок A1): Еда и напитки — тоже сначала учим слова, потом играем!
+    2: [
+      {
+        q_type: 'teach',
+        prompt: 'Новые слова урока: Еда и кафе',
+        hint: 'Послушайте каждое слово перед началом практики',
+        options: ['Готово'],
+        correct_index: 0,
+        explanation: 'Слова изучены! Пора сделать первый заказ на английском.',
+        meta: {
+          intro: 'Выучим 5 самых нужных слов для кофейни и ресторана:',
+          cards: [
+            { en: 'Coffee', tr: 'ко́фи', ru: 'Кофе' },
+            { en: 'Tea', tr: 'ти', ru: 'Чай' },
+            { en: 'Water', tr: 'во́тэр', ru: 'Вода' },
+            { en: 'Please', tr: 'плиз', ru: 'Пожалуйста (при просьбе)' },
+            { en: 'Delicious', tr: 'дили́шэс', ru: 'Очень вкусно' },
+          ],
+        },
+      },
+      {
+        q_type: 'match_pairs',
+        prompt: 'Найдите пары: соедините напитки и слова вежливости',
+        hint: 'Мы только что выучили все эти слова',
+        options: ['Coffee', 'Tea', 'Water', 'Please'],
+        correct_index: 0,
+        explanation: 'Все 4 слова кафе закреплены!',
+        meta: {
+          pairs: [
+            ['Coffee', 'Кофе'],
+            ['Tea', 'Чай'],
+            ['Water', 'Вода'],
+            ['Please', 'Пожалуйста'],
+          ],
+        },
+      },
+      {
+        q_type: 'word_bank',
+        prompt: 'Соберите простой заказ: «Кофе, пожалуйста»',
+        hint: '2 слова из карточки + 1 лишнее',
+        options: ['Coffee', 'please', 'goodbye'],
+        correct_index: 0,
+        explanation: '«Coffee, please» — просто и вежливо в любой кофейне мира!',
+        meta: {
+          answer_words: ['Coffee', 'please'],
+          bank_words: ['please', 'goodbye', 'Coffee'],
+        },
+      },
+      {
+        q_type: 'dialogue',
+        prompt: 'Мини-диалог в кофейне: закажите чай или кофе',
+        hint: 'Бариста спрашивает, что вам налить',
+        options: ['Coffee, please!', 'Goodbye!', 'No morning', 'Table'],
+        correct_index: 0,
+        explanation: '«Coffee, please!» — короткий и естественный ответ для уровня A1.',
+        meta: {
+          speaker: 'Бариста',
+          lines: [{ from: 'bot', en: 'Hello! Coffee or tea?', ru: 'Привет! Кофе или чай?' }],
+          word_hints: { Coffee: 'кофе', or: 'или', tea: 'чай' },
+        },
+      },
+      {
+        q_type: 'listening',
+        prompt: 'Послушайте слово и выберите перевод:',
+        hint: 'Нажмите синюю кнопку воспроизведения',
+        options: ['Вода', 'Чай', 'Кофе', 'Привет'],
+        correct_index: 0,
+        explanation: 'Прозвучало «Water» (во́тэр) — «Вода».',
+        meta: {
+          audio_text: 'Water',
         },
       },
       {
         q_type: 'fix_error',
-        prompt: 'Исправь ошибку: найдите неверное слово в предложении',
-        hint: 'С «She» в настоящем времени к глаголу добавляется окончание -s',
+        prompt: 'Исправь ошибку: найдите лишнее/неверное слово',
+        hint: 'Со словом «She» (она) к глаголу добавляется -s',
         options: ['likes', 'liking', 'liked'],
         correct_index: 0,
-        explanation: 'После he / she / it в Present Simple глагол получает окончание -s: «She likes coffee».',
+        explanation: 'После he / she / it в настоящем времени ставится -s: «She likes tea».',
         meta: {
-          tokens: ['She', 'like', 'hot', 'coffee', 'every', 'morning'],
+          tokens: ['She', 'like', 'hot', 'tea'],
           wrong_index: 1,
           fix_options: ['likes', 'liking', 'liked'],
           correct_fix: 'likes',
         },
       },
       {
-        q_type: 'match_pairs',
-        prompt: 'Найдите пары: еда и напитки',
-        hint: 'Соедините слова в двух столбцах',
-        options: ['Breakfast', 'Water', 'Delicious', 'Menu'],
-        correct_index: 0,
-        explanation: 'Все 4 слова для кафе освоены!',
-        meta: {
-          pairs: [
-            ['Breakfast', 'Завтрак'],
-            ['Water', 'Вода'],
-            ['Delicious', 'Очень вкусный'],
-            ['Sugar', 'Сахар'],
-          ],
-        },
-      },
-      {
-        q_type: 'listening',
-        prompt: 'Аудирование: что заказал гость?',
-        hint: 'Прослушайте аудио и выберите ответ',
-        options: ['Газированную воду со льдом', 'Горячий чай с мёдом', 'Две пиццы на вынос', 'Завтрак в номер'],
-        correct_index: 0,
-        explanation: '«Sparkling water with ice» — газированная вода со льдом.',
-        meta: {
-          audio_text: 'Sparkling water with ice, please',
-        },
-      },
-      {
         q_type: 'speak',
-        prompt: 'Голосовой ответ: произнесите фразу вслух по-английски',
-        hint: 'Нажмите на микрофон и чётко скажите фразу (или пропустите, если неудобно говорить)',
-        options: ['I would like a coffee'],
+        prompt: 'Голосовой ответ: скажите вслух «Coffee, please»',
+        hint: 'Нажмите микрофон и произнесите фразу (или пропустите, если неудобно)',
+        options: ['Coffee, please'],
         correct_index: 0,
-        explanation: 'Отличная тренировка произношения! «I would like a coffee» — «Я бы хотел кофе».',
+        explanation: 'Отлично! Вы уже умеете заказывать кофе на английском.',
         meta: {
-          target_en: 'I would like a coffee',
-          translation_ru: 'Я бы хотел кофе',
+          target_en: 'Coffee, please',
+          translation_ru: 'Кофе, пожалуйста',
         },
       },
     ],
 
-    // Урок 3 (Средний): Аэропорт и отель
+    // Урок 3 (Средний B1-B2): Аэропорт и отель
     3: [
+      {
+        q_type: 'teach',
+        prompt: 'Ключевые фразы урока: Аэропорт и отель',
+        hint: 'Повторите или выучите выражения перед практикой',
+        options: ['Готово'],
+        correct_index: 0,
+        explanation: 'Поехали практиковаться в реальных ситуациях путешествий!',
+        meta: {
+          intro: 'Эти 4 фразы спасут в любом международном аэропорту и отеле:',
+          cards: [
+            { en: 'Boarding pass', tr: 'бо́рдинг пэс', ru: 'Посадочный талон' },
+            { en: 'Flight delayed', tr: 'флайт диле́йд', ru: 'Рейс задержан' },
+            { en: 'Check in', tr: 'чек ин', ru: 'Заселиться / Регистрация' },
+            { en: 'Luggage claim', tr: 'ла́гидж клейм', ru: 'Выдача багажа' },
+          ],
+        },
+      },
       {
         q_type: 'fill_blank',
         prompt: 'Вставьте пропущенное слово: «My flight was ___ by two hours.»',
@@ -260,8 +311,25 @@ function buildDuolingoLessonsPatch() {
       },
     ],
 
-    // Урок 5 (Профи): Английский для IT
+    // Урок 5 (Профи C1): Английский для IT
     5: [
+      {
+        q_type: 'teach',
+        prompt: 'Словарь урока: Английский для IT-команд',
+        hint: 'Быстрый обзор терминов перед практикой',
+        options: ['Готово'],
+        correct_index: 0,
+        explanation: 'Отлично! Переходим к реальным задачам разработчика.',
+        meta: {
+          intro: 'Ключевые выражения из рабочих созвонов и кода:',
+          cards: [
+            { en: 'Deploy to production', tr: 'дипло́й ту прода́кшн', ru: 'Выкатить на рабочий сервер' },
+            { en: 'Fix a bug', tr: 'фикс э баг', ru: 'Исправить ошибку' },
+            { en: 'Deadline', tr: 'дэ́длайн', ru: 'Крайний срок сдачи' },
+            { en: 'User-friendly', tr: 'ю́зер-фрэ́ндли', ru: 'Удобный для пользователя' },
+          ],
+        },
+      },
       {
         q_type: 'fix_error',
         prompt: 'Исправь ошибку в рабочем письме разработчика:',
@@ -278,7 +346,7 @@ function buildDuolingoLessonsPatch() {
       },
       {
         q_type: 'word_bank',
-        prompt: 'Соберите фразу: «Нам нужно исправить эту ошибку до дедлайна»',
+        prompt: 'Соберите фразу: «Нам нужно исправить эту ошибку»',
         hint: 'Обратите внимание на порядок слов',
         options: ['We', 'need', 'to', 'fix', 'this', 'bug'],
         correct_index: 0,
@@ -345,25 +413,45 @@ function buildDuolingoLessonsPatch() {
 }
 
 /**
- * Автоматически обогащает остальные уроки (4, 6..15), чередуя форматы:
- * Выбор перевода -> Пропуск / Сбор фразы -> Аудирование -> Найди пару -> Свободный перевод!
+ * Автоматически обогащает остальные уроки: добавляет В НАЧАЛЕ карточку «Новые слова урока» (teach),
+ * чтобы новичок СНАЧАЛА учил слова, а потом проверял себя в миксе форматов!
  */
 function enrichGenericLessonQuestions(questions) {
   if (!questions || !questions.length) return [];
   const enriched = [];
 
-  // Собираем 4 пары для упражнения match_pairs из вопросов этого урока
   const pairs = [];
+  const teachCards = [];
   for (const q of questions) {
     const opts = JSON.parse(q.options_json);
     const quote = (q.prompt || '').match(/«([^»]+)»/);
-    if (quote && quote[1] && opts[q.correct_index]) {
-      const left = quote[1].slice(0, 28);
-      const right = opts[q.correct_index].slice(0, 28);
+    const correctText = opts[q.correct_index] || '';
+    if (quote && quote[1] && correctText) {
+      const left = quote[1].slice(0, 32);
+      const right = correctText.slice(0, 34);
       if (left !== right && !pairs.some((p) => p[0] === left)) {
         pairs.push([left, right]);
+        const leftIsEn = /[A-Za-z]/.test(left);
+        teachCards.push(leftIsEn ? { en: left, tr: '', ru: right } : { en: right, tr: '', ru: left });
       }
     }
+  }
+
+  // Шаг 1: Всегда сначала обучаем словам этого урока!
+  if (teachCards.length >= 2) {
+    enriched.push({
+      id: -(questions[0].lesson_id * 100 + 9),
+      q_type: 'teach',
+      prompt: 'Новые слова и фразы урока',
+      hint: 'Прочитайте и послушайте фразы, чтобы легко пройти задания',
+      options: ['Готово'],
+      correct_index: 0,
+      explanation: 'Отлично! Теперь проверим, как хорошо вы их запомнили.',
+      meta: {
+        intro: 'Познакомьтесь с ключевыми фразами урока перед практикой:',
+        cards: teachCards.slice(0, 4),
+      },
+    });
   }
 
   questions.forEach((q, idx) => {
@@ -372,7 +460,6 @@ function enrichGenericLessonQuestions(questions) {
     const engQuote = (q.prompt || '').match(/«([A-Za-z0-9\s,'?!.-]+)»/);
 
     if (idx === 1 && engQuote && engQuote[1].trim().split(/\s+/).length >= 2 && engQuote[1].trim().split(/\s+/).length <= 6) {
-      // Превращаем в «Собери фразу из слов»!
       const ansWords = engQuote[1].replace(/[?!.,]/g, '').trim().split(/\s+/);
       const distractors = ['always', 'happy', 'fast'].filter((w) => !ansWords.map((x) => x.toLowerCase()).includes(w)).slice(0, 2);
       const bank = [...ansWords, ...distractors].sort((a, b) => a.localeCompare(b));
@@ -387,7 +474,6 @@ function enrichGenericLessonQuestions(questions) {
         meta: { answer_words: ansWords, bank_words: bank },
       });
     } else if (idx === 2 && engQuote) {
-      // Превращаем в «Аудирование»!
       enriched.push({
         id: q.id,
         q_type: 'listening',
@@ -411,7 +497,6 @@ function enrichGenericLessonQuestions(questions) {
         meta: { sentence_before: parts[0] || '', sentence_after: parts[1] || '' },
       });
     } else if (idx === 4 && /^[A-Za-z0-9\s,'?!.-]+$/.test(correctText) && correctText.split(/\s+/).length <= 5) {
-      // Превращаем в «Свободный перевод текстом»!
       enriched.push({
         id: q.id,
         q_type: 'free_text',
@@ -436,9 +521,8 @@ function enrichGenericLessonQuestions(questions) {
     }
   });
 
-  // Добавляем интерактивный раунд «Найди пару» в середину, если набралось 4 пары
   if (pairs.length >= 4) {
-    enriched.splice(2, 0, {
+    enriched.splice(Math.min(3, enriched.length), 0, {
       id: -(questions[0].lesson_id * 100 + 1),
       q_type: 'match_pairs',
       prompt: 'Найдите пары: соедините фразы и их значения',

@@ -410,7 +410,107 @@ async function refreshUser() {
   updateHud();
 }
 
-async function loadAllData() {
+/* ==================== PERMANENT PROGRESS SYNC (TELEGRAM CLOUDSTORAGE + LOCALSTORAGE) ==================== */
+const BACKUP_KEY = 'lingofox_progress_v1';
+
+const CloudBackup = {
+  read() {
+    return new Promise((resolve) => {
+      const fromLocal = () => {
+        try {
+          const raw = localStorage.getItem(BACKUP_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch {
+          return null;
+        }
+      };
+
+      if (tg && tg.CloudStorage && typeof tg.CloudStorage.getItem === 'function') {
+        try {
+          tg.CloudStorage.getItem(BACKUP_KEY, (err, value) => {
+            if (!err && value) {
+              try {
+                return resolve(JSON.parse(value));
+              } catch {
+                // fallback
+              }
+            }
+            resolve(fromLocal());
+          });
+          return;
+        } catch {
+          // fallback
+        }
+      }
+      resolve(fromLocal());
+    });
+  },
+
+  save() {
+    if (!state.user) return;
+    const u = state.user;
+    const completed = (state.lessons || [])
+      .filter((l) => l.completed)
+      .map((l) => ({ order_num: l.order_num, stars: l.stars || 3, best_score: l.best_score || 5 }));
+
+    const snapshot = {
+      uid: u.telegram_id,
+      xp: u.xp || 0,
+      weekly_xp: u.weekly_xp || 0,
+      coins: u.coins || 150,
+      streak_days: u.streak_days || 0,
+      blitz_best_score: u.blitz_best_score || 0,
+      chess_wins: u.chess_wins || 0,
+      difficulty: u.difficulty || 'beginner',
+      active_skin_id: u.active_skin_id || 'default',
+      unlocked_skins: u.unlocked_skins || ['default'],
+      pro_until: u.pro_until || null,
+      completed_lessons: completed,
+      saved_at: Date.now(),
+    };
+
+    const json = JSON.stringify(snapshot);
+    try {
+      localStorage.setItem(BACKUP_KEY, json);
+    } catch {
+      // ignore
+    }
+    if (tg && tg.CloudStorage && typeof tg.CloudStorage.setItem === 'function') {
+      try {
+        tg.CloudStorage.setItem(BACKUP_KEY, json);
+      } catch {
+        // ignore
+      }
+    }
+  },
+
+  async restoreIfNeeded() {
+    if (!state.user) return false;
+    const snap = await this.read();
+    if (!snap || (snap.uid && Number(snap.uid) !== Number(state.user.telegram_id))) return false;
+
+    const serverCompleted = (state.lessons || []).filter((l) => l.completed).length;
+    const snapCompleted = Array.isArray(snap.completed_lessons) ? snap.completed_lessons.length : 0;
+    const snapHasMore =
+      snapCompleted > serverCompleted ||
+      (snap.xp || 0) > (state.user.xp || 0) ||
+      (snap.pro_until && (!state.user.pro_until || Date.parse(snap.pro_until) > Date.parse(state.user.pro_until)));
+
+    if (!snapHasMore) return false;
+
+    try {
+      await apiFetch('/api/sync/restore', {
+        method: 'POST',
+        body: JSON.stringify(snap),
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};
+
+async function loadAllData({ skipBackupSave = false } = {}) {
   const [meRes, lessonsRes, shopRes, lbRes, duelsRes] = await Promise.all([
     apiFetch('/api/me'),
     apiFetch('/api/lessons'),
@@ -429,6 +529,7 @@ async function loadAllData() {
   state.duels = duelsRes.duels;
   updateHud();
   renderCurrentTab();
+  if (!skipBackupSave) CloudBackup.save();
 }
 
 function renderCurrentTab() {
@@ -1272,6 +1373,7 @@ async function startMistakesMode() {
 }
 
 const QTYPE_LABELS = {
+  teach: 'Новые слова',
   choice: 'Выбор перевода',
   word_bank: 'Собери фразу',
   fill_blank: 'Пропуск слова',
@@ -1301,10 +1403,42 @@ function renderTextWithWordHints(text, wordHints) {
 }
 
 function runQuizSession({ mode, lesson, questions }) {
+  const sessionKey = mode === 'lesson' && lesson && lesson.id ? `lingofox_lesson_step_${lesson.id}` : null;
   let idx = 0;
   let correctCount = 0;
   let combo = 0;
   let answered = false;
+
+  // Если игрок вышел посередине урока и зашёл снова — продолжаем с того же шага!
+  if (sessionKey) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(sessionKey) || 'null');
+      if (saved && saved.idx > 0 && saved.idx < questions.length) {
+        idx = saved.idx;
+        correctCount = saved.correctCount || 0;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  function saveStepProgress() {
+    if (!sessionKey) return;
+    try {
+      localStorage.setItem(sessionKey, JSON.stringify({ idx, correctCount }));
+    } catch {
+      // ignore
+    }
+  }
+
+  function clearStepProgress() {
+    if (!sessionKey) return;
+    try {
+      localStorage.removeItem(sessionKey);
+    } catch {
+      // ignore
+    }
+  }
 
   const overlay = document.getElementById('gameOverlay');
   overlay.classList.remove('hidden');
@@ -1380,8 +1514,10 @@ function runQuizSession({ mode, lesson, questions }) {
 
       idx += 1;
       if (idx < questions.length) {
+        saveStepProgress();
         renderQuestion();
       } else {
+        clearStepProgress();
         overlay.classList.add('hidden');
         await finishQuizSession({ mode, lesson, correctCount, totalCount: questions.length });
       }
@@ -1436,7 +1572,39 @@ function runQuizSession({ mode, lesson, questions }) {
 
     let exerciseHtml = '';
 
-    if (qType === 'word_bank') {
+    if (qType === 'teach') {
+      const cards = meta.cards || [];
+      exerciseHtml = `
+        <div class="mascot-dialogue">
+          <img id="quizMascot" src="${escapeHtml(getMascotUrl(state.user))}" alt="Линго" />
+          <div class="speech-bubble">
+            <h3>${escapeHtml(q.prompt)}</h3>
+            <p class="teach-intro">${escapeHtml(meta.intro || 'Сначала познакомимся со словами, а потом закрепим их!')}</p>
+          </div>
+        </div>
+        <div class="teach-list">
+          ${cards
+            .map(
+              (c) => `
+              <div class="teach-card">
+                <div>
+                  <div>
+                    <span class="teach-en">${escapeHtml(c.en)}</span>
+                    ${c.tr ? `<span class="teach-tr">[${escapeHtml(c.tr)}]</span>` : ''}
+                  </div>
+                  <div class="teach-ru">${escapeHtml(c.ru)}</div>
+                </div>
+                <button type="button" class="teach-speak-btn" data-speak-en="${escapeHtml(c.en)}" title="Послушать">
+                  <img src="/assets/icon-speak.svg" alt="Слушать" />
+                </button>
+              </div>
+            `
+            )
+            .join('')}
+        </div>
+        <button id="teachContinueBtn" class="btn btn-green">Запомнил! Перейти к практике →</button>
+      `;
+    } else if (qType === 'word_bank') {
       const bank = meta.bank_words || q.options || [];
       exerciseHtml = `
         <div class="mascot-dialogue">
@@ -1673,7 +1841,27 @@ function runQuizSession({ mode, lesson, questions }) {
     });
 
     // === Обработчики для каждого типа задания ===
-    if (qType === 'word_bank') {
+    if (qType === 'teach') {
+      overlay.querySelectorAll('.teach-speak-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          SoundFX.play('click');
+          speakEnglish(btn.dataset.speakEn, false);
+        });
+      });
+      document.getElementById('teachContinueBtn').addEventListener('click', () => {
+        SoundFX.play('levelSwitch');
+        correctCount += 1;
+        idx += 1;
+        saveStepProgress();
+        if (idx < questions.length) {
+          renderQuestion();
+        } else {
+          clearStepProgress();
+          overlay.classList.add('hidden');
+          finishQuizSession({ mode, lesson, correctCount, totalCount: questions.length });
+        }
+      });
+    } else if (qType === 'word_bank') {
       const chosen = [];
       const trayEl = document.getElementById('wordTray');
       const checkBtn = document.getElementById('checkWordBankBtn');
@@ -2940,7 +3128,13 @@ async function init() {
   document.getElementById('musicToggleBtn').addEventListener('click', toggleMusic);
   document.getElementById('exitMiniAppBtn').addEventListener('click', exitMiniAppCleanly);
 
-  await loadAllData();
+  await loadAllData({ skipBackupSave: true });
+  const restored = await CloudBackup.restoreIfNeeded();
+  if (restored) {
+    await loadAllData();
+  } else {
+    CloudBackup.save();
+  }
   startHeartRegenTicker();
 
   const startParam =

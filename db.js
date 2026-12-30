@@ -236,9 +236,9 @@ function ensureMigrations() {
 }
 
 function upgradeQuestionsToDuolingoFormats() {
-  // Проверяем, обновляли ли уже ключевые уроки до микса из 9 форматов Duolingo
-  const hasWordBank = db.prepare("SELECT COUNT(*) as c FROM questions WHERE q_type = 'word_bank'").get().c;
-  if (hasWordBank > 0) return;
+  // Проверяем, применена ли последняя версия с обучающими карточками 'teach' для A1 с нуля
+  const hasTeach = db.prepare("SELECT COUNT(*) as c FROM questions WHERE q_type = 'teach'").get().c;
+  if (hasTeach > 0) return;
 
   const patch = buildDuolingoLessonsPatch();
   const findLessonByOrder = db.prepare('SELECT id FROM lessons WHERE order_num = ?');
