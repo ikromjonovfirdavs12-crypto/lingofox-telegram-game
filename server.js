@@ -57,7 +57,7 @@ const ADMIN_IDS = (process.env.ADMIN_IDS || '6314842175')
   .split(',')
   .map((s) => Number(s.trim()))
   .filter(Boolean);
-const OWNER_PRO_CODE = (process.env.OWNER_PRO_CODE || 'FIRDAVS-PRO-2026').trim().toUpperCase();
+const OWNER_PRO_CODE = (process.env.OWNER_PRO_CODE || 'ТУКИ ТУКУ').trim().toUpperCase();
 
 const bot = new TelegramBotClient({
   token: BOT_TOKEN,

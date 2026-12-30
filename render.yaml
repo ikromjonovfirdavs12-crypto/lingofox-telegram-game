@@ -12,6 +12,6 @@ services:
       - key: ADMIN_IDS
         value: "6314842175"
       - key: OWNER_PRO_CODE
-        value: "FIRDAVS-PRO-2026"
+        value: "туки туку"
       - key: DEMO_MODE
         value: "false"
