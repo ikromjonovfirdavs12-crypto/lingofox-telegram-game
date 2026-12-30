@@ -76,6 +76,8 @@ const MIME_TYPES = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
 };
 
 function sendJson(res, status, data) {
@@ -751,8 +753,31 @@ function serveStatic(req, res, pathname) {
 
   if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
     const ext = path.extname(filePath).toLowerCase();
+    const stat = fs.statSync(filePath);
+    const mime = MIME_TYPES[ext] || 'application/octet-stream';
+
+    // Поддержка HTTP Range-запросов (обязательно для воспроизведения MP3 в iOS/Safari Telegram!)
+    const range = req.headers.range;
+    if (range && ext === '.mp3') {
+      const parts = range.replace(/bytes=/, '').split('-');
+      const start = parseInt(parts[0], 10) || 0;
+      const end = parts[1] ? parseInt(parts[1], 10) : stat.size - 1;
+      const chunkSize = end - start + 1;
+      res.writeHead(206, {
+        'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': chunkSize,
+        'Content-Type': mime,
+        'Cache-Control': 'public, max-age=86400',
+      });
+      fs.createReadStream(filePath, { start, end }).pipe(res);
+      return;
+    }
+
     res.writeHead(200, {
-      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      'Content-Type': mime,
+      'Content-Length': stat.size,
+      'Accept-Ranges': 'bytes',
       'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
     });
     fs.createReadStream(filePath).pipe(res);

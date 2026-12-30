@@ -8,10 +8,10 @@ const DIFFICULTY_META = {
 };
 
 const SKIN_PHOTO_MAP = {
-  default: '/assets/mascot-default.jpg',
-  astronaut: '/assets/mascot-astronaut.jpg',
-  wizard: '/assets/mascot-wizard.jpg',
-  cyber: '/assets/mascot-cyber.jpg',
+  default: '/assets/mascot-default.svg',
+  astronaut: '/assets/mascot-astronaut.svg',
+  wizard: '/assets/mascot-wizard.svg',
+  cyber: '/assets/mascot-cyber.svg',
 };
 
 const state = {
@@ -79,7 +79,7 @@ function launchConfetti() {
   requestAnimationFrame(tick);
 }
 
-/* ==================== AUDIO ENGINE: CALM AMBIENT MUSIC + 9 DISTINCT SFX ==================== */
+/* ==================== AUDIO ENGINE: REAL CALM PIANO MP3 + CLEAN DUOLINGO-STYLE SFX ==================== */
 let sharedAudioCtx = null;
 
 function getAudioCtx() {
@@ -92,88 +92,59 @@ function getAudioCtx() {
   return sharedAudioCtx;
 }
 
+/* Живая спокойная фортепианная музыка (реальная аудиозапись MP3, мягкий fade-in) */
 const MusicEngine = {
-  timer: null,
-  step: 0,
-  masterGain: null,
-  // Спокойная тёплая аккордовая прогрессия (Cmaj9 -> Am9 -> Fmaj7 -> G6)
-  chords: [
-    [261.63, 329.63, 392.0, 493.88, 587.33],
-    [220.0, 261.63, 329.63, 392.0, 493.88],
-    [174.61, 220.0, 261.63, 329.63, 392.0],
-    [196.0, 246.94, 293.66, 329.63, 440.0],
-  ],
-  melodyPool: [523.25, 587.33, 659.25, 783.99, 880.0],
+  audio: null,
+  fadeTimer: null,
+  targetVolume: 0.28,
+
+  _ensureAudio() {
+    if (!this.audio) {
+      this.audio = new Audio('/assets/audio/calm-music.mp3');
+      this.audio.loop = true;
+      this.audio.preload = 'auto';
+      this.audio.volume = 0;
+    }
+    return this.audio;
+  },
 
   start() {
-    if (!state.musicOn || this.timer) return;
-    const ctx = getAudioCtx();
-    if (!ctx) return;
-
-    if (!this.masterGain) {
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 950;
-
-      this.masterGain = ctx.createGain();
-      this.masterGain.gain.value = 0.045;
-      this.masterGain.connect(filter);
-      filter.connect(ctx.destination);
+    if (!state.musicOn || document.hidden) return;
+    const el = this._ensureAudio();
+    if (!el.paused) return;
+    el.volume = 0.02;
+    const playPromise = el.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          if (this.fadeTimer) clearInterval(this.fadeTimer);
+          this.fadeTimer = setInterval(() => {
+            if (!state.musicOn || el.paused) {
+              clearInterval(this.fadeTimer);
+              return;
+            }
+            el.volume = Math.min(this.targetVolume, +(el.volume + 0.03).toFixed(3));
+            if (el.volume >= this.targetVolume) clearInterval(this.fadeTimer);
+          }, 80);
+        })
+        .catch(() => {
+          // Браузер ждёт первого клика пользователя
+        });
     }
-
-    const playChordBar = () => {
-      if (!state.musicOn || document.hidden) return;
-      const c = getAudioCtx();
-      if (!c || c.state !== 'running') return;
-      const now = c.currentTime;
-      const chord = this.chords[this.step % this.chords.length];
-      this.step += 1;
-
-      // Тёплый мягкий пад-аккорд (как спокойное электропиано Rhodes)
-      chord.forEach((freq, idx) => {
-        const osc = c.createOscillator();
-        const g = c.createGain();
-        osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
-        osc.frequency.setValueAtTime(freq * 0.5, now);
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(0.18 / chord.length, now + 0.65);
-        g.gain.exponentialRampToValueAtTime(0.0008, now + 3.7);
-        osc.connect(g);
-        g.connect(this.masterGain);
-        osc.start(now);
-        osc.stop(now + 3.8);
-      });
-
-      // Лёгкая спокойная мелодическая капля на 2-й и 3-й доле
-      [1.1, 2.3].forEach((offset) => {
-        if (Math.random() > 0.72) return;
-        const note = this.melodyPool[Math.floor(Math.random() * this.melodyPool.length)];
-        const osc = c.createOscillator();
-        const g = c.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(note, now + offset);
-        g.gain.setValueAtTime(0.0001, now + offset);
-        g.gain.linearRampToValueAtTime(0.09, now + offset + 0.08);
-        g.gain.exponentialRampToValueAtTime(0.0008, now + offset + 1.4);
-        osc.connect(g);
-        g.connect(this.masterGain);
-        osc.start(now + offset);
-        osc.stop(now + offset + 1.5);
-      });
-    };
-
-    playChordBar();
-    this.timer = setInterval(playChordBar, 3800);
   },
 
   stop() {
-    if (this.timer) {
-      clearInterval(this.timer);
-      this.timer = null;
+    if (this.fadeTimer) {
+      clearInterval(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+    if (this.audio && !this.audio.paused) {
+      this.audio.pause();
     }
   },
 };
 
+/* Мягкие, чистые и приятные звуки (маримба/колокольчик, БЕЗ резких пил и квадратов!) */
 const SoundFX = {
   play(type, combo = 0) {
     if (!state.soundOn) return;
@@ -181,54 +152,92 @@ const SoundFX = {
     if (!ctx) return;
     try {
       const now = ctx.currentTime;
-      const tone = (freq, start, dur, wave = 'sine', vol = 0.14, endFreq = null) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = wave;
-        osc.frequency.setValueAtTime(freq, now + start);
-        if (endFreq) {
-          osc.frequency.exponentialRampToValueAtTime(endFreq, now + start + dur);
+
+      // Чистая нота маримбы/колокольчика: мягкая синусоида + тихий 2-й обертон через тёплый фильтр
+      const chime = (freq, start, dur, vol = 0.14, slideTo = null) => {
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(2400, now + start);
+        filter.connect(ctx.destination);
+
+        const osc1 = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
+        const g1 = ctx.createGain();
+        const g2 = ctx.createGain();
+
+        osc1.type = 'sine';
+        osc2.type = 'sine';
+        osc1.frequency.setValueAtTime(freq, now + start);
+        osc2.frequency.setValueAtTime(freq * 2, now + start);
+
+        if (slideTo) {
+          osc1.frequency.exponentialRampToValueAtTime(slideTo, now + start + dur);
+          osc2.frequency.exponentialRampToValueAtTime(slideTo * 2, now + start + dur);
         }
-        gain.gain.setValueAtTime(0.001, now + start);
-        gain.gain.linearRampToValueAtTime(vol, now + start + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + start);
-        osc.stop(now + start + dur + 0.02);
+
+        // Мягкая атака (8 мс) и естественное затухание без щелчков
+        g1.gain.setValueAtTime(0.0001, now + start);
+        g1.gain.linearRampToValueAtTime(vol, now + start + 0.008);
+        g1.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+
+        g2.gain.setValueAtTime(0.0001, now + start);
+        g2.gain.linearRampToValueAtTime(vol * 0.22, now + start + 0.006);
+        g2.gain.exponentialRampToValueAtTime(0.0001, now + start + dur * 0.55);
+
+        osc1.connect(g1);
+        osc2.connect(g2);
+        g1.connect(filter);
+        g2.connect(filter);
+
+        osc1.start(now + start);
+        osc2.start(now + start);
+        osc1.stop(now + start + dur + 0.03);
+        osc2.stop(now + start + dur + 0.03);
       };
 
       if (type === 'click') {
-        tone(560, 0, 0.055, 'sine', 0.07, 420);
+        // Нежный короткий деревянный «тап»
+        chime(640, 0, 0.045, 0.06, 460);
       } else if (type === 'levelSwitch') {
-        tone(392, 0, 0.12, 'triangle', 0.11, 523.25);
-        tone(659.25, 0.07, 0.16, 'sine', 0.1);
+        // Лёгкий воздушный переход между уровнями
+        chime(440, 0, 0.14, 0.09);
+        chime(587.33, 0.06, 0.2, 0.1);
       } else if (type === 'correct') {
-        const boost = Math.min(combo, 6) * 26;
-        tone(523.25 + boost, 0, 0.13, 'triangle', 0.15);
-        tone(659.25 + boost, 0.07, 0.22, 'triangle', 0.17);
-        if (combo >= 3) tone(783.99 + boost, 0.14, 0.22, 'sine', 0.14);
+        // Фирменный приятный «динь-динь» (как в Duolingo), чуть выше при серии
+        const semi = Math.min(combo, 5);
+        const mult = Math.pow(2, semi / 24);
+        chime(523.25 * mult, 0, 0.18, 0.14);
+        chime(659.25 * mult, 0.085, 0.28, 0.16);
+        if (combo >= 3) {
+          chime(783.99 * mult, 0.17, 0.3, 0.12);
+        }
       } else if (type === 'wrong') {
-        tone(220, 0, 0.15, 'triangle', 0.12, 185);
-        tone(175, 0.12, 0.24, 'sawtooth', 0.07, 145);
+        // Мягкий спокойный двойной «тук-тук» без резкого жужжания
+        chime(311.13, 0, 0.16, 0.12, 277.18);
+        chime(246.94, 0.13, 0.24, 0.11, 220.0);
       } else if (type === 'win') {
-        tone(523.25, 0, 0.15, 'triangle', 0.15);
-        tone(659.25, 0.1, 0.15, 'triangle', 0.15);
-        tone(783.99, 0.2, 0.18, 'triangle', 0.16);
-        tone(1046.5, 0.32, 0.42, 'triangle', 0.18);
-        tone(1318.5, 0.38, 0.38, 'sine', 0.1);
+        // Тёплый мажорный аккорд победы на маримбе
+        chime(523.25, 0, 0.24, 0.13);
+        chime(659.25, 0.09, 0.26, 0.14);
+        chime(783.99, 0.18, 0.3, 0.15);
+        chime(1046.5, 0.28, 0.55, 0.16);
       } else if (type === 'coin') {
-        tone(987.77, 0, 0.08, 'sine', 0.12);
-        tone(1318.51, 0.07, 0.2, 'sine', 0.14);
+        // Чистый нежный звон монеты
+        chime(880, 0, 0.12, 0.1);
+        chime(1174.66, 0.07, 0.26, 0.12);
       } else if (type === 'stars') {
-        [587.33, 739.99, 880, 1174.66, 1479.98].forEach((f, i) => {
-          tone(f, i * 0.065, 0.26, 'sine', 0.12);
+        // Перелив арфы для Telegram Stars
+        [523.25, 659.25, 783.99, 987.77, 1318.51].forEach((f, i) => {
+          chime(f, i * 0.065, 0.35, 0.11);
         });
       } else if (type === 'tick') {
-        tone(820, 0, 0.04, 'square', 0.04);
+        // Мягкий деревянный метроном (без противного писка)
+        chime(760, 0, 0.035, 0.045, 620);
       } else if (type === 'heart') {
-        tone(440, 0, 0.12, 'sine', 0.12, 554.37);
-        tone(659.25, 0.11, 0.22, 'sine', 0.13);
+        // Тёплый звук восстановления сердечка
+        chime(440, 0, 0.18, 0.11);
+        chime(554.37, 0.09, 0.22, 0.12);
+        chime(659.25, 0.18, 0.32, 0.13);
       }
     } catch {
       // ignore
@@ -478,7 +487,7 @@ function renderLearnTab() {
   const main = document.getElementById('mainContent');
   main.innerHTML = `
     <div class="hero-banner">
-      <img src="/assets/bot-welcome.jpg" alt="LingoFox" class="hero-cover-img" />
+      <img src="/assets/photos/hero-study.jpg" alt="LingoFox" class="hero-cover-img" />
       <div class="hero-overlay-body">
         <img src="${escapeHtml(getMascotUrl(u))}" alt="Линго" class="hero-mascot" />
         <div class="hero-info">
@@ -952,7 +961,7 @@ function renderProfileTab() {
     </div>
 
     <div class="card">
-      <h3 style="margin:0 0 10px;font-size:16px;font-weight:900">Фото-образы профиля</h3>
+      <h3 style="margin:0 0 10px;font-size:16px;font-weight:900">Скины маскота Линго</h3>
       <div class="skins-grid">${skinsHtml}</div>
     </div>
 
@@ -991,7 +1000,7 @@ function renderProfileTab() {
     tile.addEventListener('click', async () => {
       if (tile.dataset.unlocked !== 'true') {
         SoundFX.play('click');
-        showToast('Все 3D-скины открываются с подпиской LingoFox PRO!', 'info');
+        showToast('Все скины открываются с подпиской LingoFox PRO!', 'info');
         return;
       }
       try {

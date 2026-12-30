@@ -242,7 +242,7 @@ class TelegramBotClient {
         ],
       });
 
-      await this.setBotProfilePhoto('mascot-default.jpg');
+      await this.setBotProfilePhoto('bot-mascot-vector.jpg');
 
       if (this.webappUrl.startsWith('https://')) {
         await this.apiCall('setChatMenuButton', {
@@ -303,10 +303,10 @@ class TelegramBotClient {
 
   _getSkinPhotoPath(skinId) {
     const map = {
-      default: 'mascot-default.jpg',
-      astronaut: 'mascot-astronaut.jpg',
-      wizard: 'mascot-wizard.jpg',
-      cyber: 'mascot-cyber.jpg',
+      default: 'bot-mascot-vector.jpg',
+      astronaut: path.join('photos', 'skin-astronaut.jpg'),
+      wizard: path.join('photos', 'skin-wizard.jpg'),
+      cyber: path.join('photos', 'skin-cyber.jpg'),
     };
     return map[skinId] || map.default;
   }
@@ -408,7 +408,7 @@ class TelegramBotClient {
         if (res.deliveredDirect && res.recipient) {
           await this.sendLocalPhoto(
             res.recipient.telegram_id,
-            'bot-welcome.jpg',
+            path.join('photos', 'hero-study.jpg'),
             `🎁 <b>Вам подарили ${res.item.title}!</b>\n\nОтправитель: <b>${msg.from.first_name}</b>\nПодписка уже активирована на <b>${res.item.days} дней</b> — открывайте игру!`,
             {
               reply_markup: {
@@ -427,7 +427,7 @@ class TelegramBotClient {
           )}`;
           await this.sendLocalPhoto(
             msg.chat.id,
-            'bot-welcome.jpg',
+            path.join('photos', 'hero-study.jpg'),
             `🎁 <b>Подарочный сертификат готов!</b>\n\nВы оплатили <b>${res.item.title}</b> (${res.item.days} дней).\nПерешлите эту ссылку другу — подписка активируется автоматически:\n<code>${giftLink}</code>`,
             {
               reply_markup: {
@@ -445,7 +445,7 @@ class TelegramBotClient {
       const result = grantPurchaseItem(userId, itemCode, 'XTR', p.total_amount, p.telegram_payment_charge_id);
       await this.sendLocalPhoto(
         msg.chat.id,
-        'bot-welcome.jpg',
+        path.join('photos', 'hero-study.jpg'),
         `<b>Оплата Telegram Stars прошла успешно!</b>\n\nПодписка «${result.item.title}» (${result.item.days} дн.) активирована на вашем аккаунте.\nНажмите кнопку ниже, чтобы вернуться в LingoFox!`,
         {
           reply_markup: {
@@ -504,7 +504,7 @@ class TelegramBotClient {
         if (claim.ok) {
           await this.sendLocalPhoto(
             msg.chat.id,
-            'bot-welcome.jpg',
+            path.join('photos', 'hero-study.jpg'),
             `🎁 <b>Поздравляем, ${msg.from.first_name}!</b>\n\n` +
               `Вы получили подарок от <b>${claim.gift.sender_name}</b> — подписку <b>LingoFox PRO на ${claim.gift.days} дней</b>!\n` +
               `Активна до: <b>${new Date(claim.proUntil).toLocaleDateString('ru-RU')}</b>\n\n` +
@@ -536,7 +536,7 @@ class TelegramBotClient {
         const duelUrl = `${this.webappUrl}/?startapp=duel_${duelId}`;
         await this.sendLocalPhoto(
           msg.chat.id,
-          'bot-welcome.jpg',
+          path.join('photos', 'hero-study.jpg'),
           `<b>Вас вызвали на дуэль #${duelId} в LingoFox!</b>\n\nОтветьте на 5 одинаковых вопросов быстрее и точнее соперника, чтобы забрать <b>+60 XP</b> и <b>40 монет</b>!`,
           {
             reply_markup: {
@@ -558,7 +558,7 @@ class TelegramBotClient {
 
       const sent = await this.sendLocalPhoto(
         msg.chat.id,
-        'bot-welcome.jpg',
+        path.join('photos', 'hero-study.jpg'),
         `<b>Привет, ${msg.from.first_name}! Добро пожаловать в LingoFox!</b>\n\n` +
           `Выбирай свой уровень прямо внутри игры — <b>Новичок</b>, <b>Средний</b> или <b>Профи</b> — и тренируй английский по 5 минут в день:\n` +
           `• Интерактивные уроки с озвучкой фраз\n` +
