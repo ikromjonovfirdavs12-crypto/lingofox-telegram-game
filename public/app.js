@@ -911,8 +911,11 @@ function renderShopTab() {
         Есть секретный промокод? Введите его ниже (или отправьте прямо в чат боту):
       </p>
       <div style="display:flex;gap:8px">
-        <input type="text" id="ownerProCodeInput" class="select-input" placeholder="Введите промокод" />
+        <input type="text" id="ownerProCodeInput" class="select-input" placeholder="Например: /туки туки" />
         <button id="redeemOwnerProBtn" class="btn btn-stars btn-sm" style="width:auto;white-space:nowrap">Активировать</button>
+      </div>
+      <div id="promoStatusMsg" style="margin-top:8px;font-size:12.5px;font-weight:800;color:${u.is_pro ? 'var(--green-dark)' : 'var(--text-muted)'}">
+        ${u.is_pro ? `✅ PRO уже активен до ${new Date(u.pro_until).toLocaleDateString('ru-RU')}` : ''}
       </div>
     </div>
 
@@ -1078,8 +1081,11 @@ function renderProfileTab() {
         Есть секретный промокод? Введите его ниже (или отправьте прямо в чат боту):
       </p>
       <div style="display:flex;gap:8px">
-        <input type="text" id="ownerProCodeInput" class="select-input" placeholder="Введите промокод" />
+        <input type="text" id="ownerProCodeInput" class="select-input" placeholder="Например: /туки туки" />
         <button id="redeemOwnerProBtn" class="btn btn-stars btn-sm" style="width:auto;white-space:nowrap">Активировать</button>
+      </div>
+      <div id="promoStatusMsg" style="margin-top:8px;font-size:12.5px;font-weight:800;color:${u.is_pro ? 'var(--green-dark)' : 'var(--text-muted)'}">
+        ${u.is_pro ? `✅ PRO уже активен до ${new Date(u.pro_until).toLocaleDateString('ru-RU')}` : ''}
       </div>
     </div>
 
@@ -1142,8 +1148,13 @@ function renderProfileTab() {
   if (redeemBtn) {
     redeemBtn.addEventListener('click', async () => {
       const code = (document.getElementById('ownerProCodeInput').value || '').trim();
+      const statusEl = document.getElementById('promoStatusMsg');
       if (!code) {
-        showToast('Введите ваш личный PRO-код', 'error');
+        if (statusEl) {
+          statusEl.style.color = 'var(--red-dark)';
+          statusEl.textContent = '❌ Сначала введите промокод';
+        }
+        showToast('Введите промокод', 'error');
         return;
       }
       try {
@@ -1154,10 +1165,18 @@ function renderProfileTab() {
         state.user = res.user;
         SoundFX.play('stars');
         launchConfetti();
-        showToast(`Личный PRO активирован на ${res.days} дней!`, 'success');
+        if (statusEl) {
+          statusEl.style.color = 'var(--green-dark)';
+          statusEl.textContent = `✅ Промокод активирован! PRO на ${res.days} дней!`;
+        }
+        showToast(`✅ Промокод активирован! PRO на ${res.days} дней!`, 'success');
         await loadAllData();
       } catch (err) {
         SoundFX.play('wrong');
+        if (statusEl) {
+          statusEl.style.color = 'var(--red-dark)';
+          statusEl.textContent = `❌ ${err.message}`;
+        }
         showToast(err.message, 'error');
       }
     });

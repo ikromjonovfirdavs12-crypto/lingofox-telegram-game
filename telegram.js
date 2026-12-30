@@ -349,21 +349,20 @@ class TelegramBotClient {
         if (res.alreadyProcessed) {
           await this.sendMessage(
             msg.chat.id,
-            `ℹ️ Вы уже активировали секретный код <b>/туки туки</b> ранее! Ваша подписка PRO активна до <b>${
+            `ℹ️ Код <b>/туки туки</b> уже активирован на вашем аккаунте!\n✅ Ваша подписка <b>LingoFox PRO</b> активна до <b>${
               u.pro_until ? new Date(u.pro_until).toLocaleDateString('ru-RU') : '—'
             }</b>.`,
             {
               reply_markup: {
-                inline_keyboard: [[{ text: 'Открыть LingoFox', web_app: { url: this.webappUrl } }]],
+                inline_keyboard: [[{ text: 'Открыть LingoFox PRO', web_app: { url: this.webappUrl } }]],
               },
             }
           );
         } else {
-          await this.sendLocalPhoto(
+          await this.sendMessage(
             msg.chat.id,
-            path.join('photos', 'hero-study.jpg'),
-            `🎉 <b>Секретный код /туки туки сработал!</b>\n\n` +
-              `Вам активирована подписка <b>LingoFox PRO на 30 дней</b> (до <b>${new Date(u.pro_until).toLocaleDateString('ru-RU')}</b>)!\n` +
+            `🎉 <b>Код /туки туки успешно активирован!</b>\n\n` +
+              `✅ Вам начислена подписка <b>LingoFox PRO на 30 дней</b> (до <b>${new Date(u.pro_until).toLocaleDateString('ru-RU')}</b>)!\n` +
               `• Жизни не тратятся\n• +25% к XP\n• Открыты все скины Линго`,
             {
               reply_markup: {
