@@ -1,7 +1,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { db, SHOP_CATALOG, grantPurchaseItem, getOrCreateUser } = require('./db');
+const {
+  db,
+  SHOP_CATALOG,
+  grantPurchaseItem,
+  createGiftPurchase,
+  claimGiftCode,
+  getOrCreateUser,
+} = require('./db');
 
 const ASSETS_DIR = path.join(__dirname, 'public', 'assets');
 
@@ -33,9 +40,10 @@ function verifyTelegramInitData(initData, botToken) {
 }
 
 class TelegramBotClient {
-  constructor({ token, webappUrl, adminIds = [] }) {
+  constructor({ token, webappUrl, botUsername = 'LingoFoxPlayBot', adminIds = [] }) {
     this.token = token || '';
     this.webappUrl = webappUrl || 'http://localhost:3000';
+    this.botUsername = botUsername;
     this.adminIds = new Set(adminIds.map((id) => Number(id)).filter(Boolean));
     this.offset = 0;
     this.running = false;
@@ -148,18 +156,26 @@ class TelegramBotClient {
     }
   }
 
-  async createStarsInvoiceLink(itemCode, userId) {
+  async createStarsInvoiceLink(itemCode, userId, { isGift = false, recipientUsername = '' } = {}) {
     const item = SHOP_CATALOG[itemCode];
     if (!item) throw new Error('Товар не найден');
 
-    const payload = `${itemCode}:${userId}`;
+    const cleanUser = String(recipientUsername || '').replace(/^@/, '').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 32);
+    const payload = isGift ? `${itemCode}:${userId}:gift:${cleanUser}` : `${itemCode}:${userId}:self`;
+    const title = isGift ? `Подарок: ${item.title}` : item.title;
+    const description = isGift
+      ? cleanUser
+        ? `Подарок подписки на ${item.days} дн. для @${cleanUser}`
+        : `Подарочная ссылка на ${item.days} дн. LingoFox PRO — отправьте другу в Telegram`
+      : item.description;
+
     return this.apiCall('createInvoiceLink', {
-      title: item.title,
-      description: item.description,
+      title,
+      description,
       payload,
       provider_token: '',
       currency: 'XTR',
-      prices: [{ label: item.title, amount: item.stars }],
+      prices: [{ label: title, amount: item.stars }],
     });
   }
 
@@ -375,18 +391,62 @@ class TelegramBotClient {
 
     if (msg.successful_payment) {
       const p = msg.successful_payment;
-      const [itemCode, userIdStr] = (p.invoice_payload || '').split(':');
-      const userId = Number(userIdStr) || msg.from.id;
+      const parts = (p.invoice_payload || '').split(':');
+      const itemCode = parts[0];
+      const userId = Number(parts[1]) || msg.from.id;
+      const mode = parts[2] || 'self';
+      const recipientUsername = parts[3] || '';
+
       getOrCreateUser({
         id: userId,
         username: msg.from.username,
         first_name: msg.from.first_name,
       });
+
+      if (mode === 'gift') {
+        const res = createGiftPurchase(userId, itemCode, p.total_amount, p.telegram_payment_charge_id, recipientUsername);
+        if (res.deliveredDirect && res.recipient) {
+          await this.sendLocalPhoto(
+            res.recipient.telegram_id,
+            'bot-welcome.jpg',
+            `🎁 <b>Вам подарили ${res.item.title}!</b>\n\nОтправитель: <b>${msg.from.first_name}</b>\nПодписка уже активирована на <b>${res.item.days} дней</b> — открывайте игру!`,
+            {
+              reply_markup: {
+                inline_keyboard: [[{ text: 'Открыть LingoFox PRO', web_app: { url: this.webappUrl } }]],
+              },
+            }
+          );
+          await this.sendMessage(
+            msg.chat.id,
+            `🎁 <b>Подарок доставлен!</b>\nПодписка «${res.item.title}» мгновенно активирована у пользователя <b>${res.recipient.first_name}</b> (@${res.recipient.username || recipientUsername}).`
+          );
+        } else {
+          const giftLink = `https://t.me/${this.botUsername}?start=gift_${res.gift.code}`;
+          const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(giftLink)}&text=${encodeURIComponent(
+            `🎁 Дарю тебе подписку ${res.item.title}! Нажми на ссылку, чтобы активировать.`
+          )}`;
+          await this.sendLocalPhoto(
+            msg.chat.id,
+            'bot-welcome.jpg',
+            `🎁 <b>Подарочный сертификат готов!</b>\n\nВы оплатили <b>${res.item.title}</b> (${res.item.days} дней).\nПерешлите эту ссылку другу — подписка активируется автоматически:\n<code>${giftLink}</code>`,
+            {
+              reply_markup: {
+                inline_keyboard: [
+                  [{ text: '📤 Отправить подарок другу', url: shareUrl }],
+                  [{ text: 'Открыть LingoFox', web_app: { url: this.webappUrl } }],
+                ],
+              },
+            }
+          );
+        }
+        return;
+      }
+
       const result = grantPurchaseItem(userId, itemCode, 'XTR', p.total_amount, p.telegram_payment_charge_id);
       await this.sendLocalPhoto(
         msg.chat.id,
         'bot-welcome.jpg',
-        `<b>Оплата Telegram Stars прошла успешно!</b>\n\nТовар «${result.item.title}» зачислен на ваш аккаунт.\nНажмите кнопку ниже, чтобы вернуться в LingoFox!`,
+        `<b>Оплата Telegram Stars прошла успешно!</b>\n\nПодписка «${result.item.title}» (${result.item.days} дн.) активирована на вашем аккаунте.\nНажмите кнопку ниже, чтобы вернуться в LingoFox!`,
         {
           reply_markup: {
             inline_keyboard: [[{ text: 'Открыть LingoFox', web_app: { url: this.webappUrl } }]],
@@ -432,6 +492,44 @@ class TelegramBotClient {
 
       const parts = msg.text.trim().split(/\s+/);
       const startArg = parts[1] || '';
+
+      if (startArg.startsWith('gift_')) {
+        const giftCode = startArg.replace('gift_', '').trim();
+        const u = getOrCreateUser({
+          id: msg.from.id,
+          username: msg.from.username,
+          first_name: msg.from.first_name,
+        });
+        const claim = claimGiftCode(giftCode, u);
+        if (claim.ok) {
+          await this.sendLocalPhoto(
+            msg.chat.id,
+            'bot-welcome.jpg',
+            `🎁 <b>Поздравляем, ${msg.from.first_name}!</b>\n\n` +
+              `Вы получили подарок от <b>${claim.gift.sender_name}</b> — подписку <b>LingoFox PRO на ${claim.gift.days} дней</b>!\n` +
+              `Активна до: <b>${new Date(claim.proUntil).toLocaleDateString('ru-RU')}</b>\n\n` +
+              `• Жизни не тратятся\n• +25% к XP\n• Открыты все 3D-скины Линго`,
+            {
+              reply_markup: {
+                inline_keyboard: [[{ text: 'Начать играть в LingoFox PRO', web_app: { url: this.webappUrl } }]],
+              },
+            }
+          );
+          if (claim.gift.sender_id && claim.gift.sender_id !== msg.from.id) {
+            await this.sendMessage(
+              claim.gift.sender_id,
+              `🎉 <b>${msg.from.first_name}</b> активировал(а) ваш подарок <b>LingoFox PRO (${claim.gift.days} дн.)</b>!`
+            );
+          }
+        } else {
+          await this.sendMessage(msg.chat.id, `⚠️ ${claim.error}`, {
+            reply_markup: {
+              inline_keyboard: [[{ text: 'Открыть LingoFox', web_app: { url: this.webappUrl } }]],
+            },
+          });
+        }
+        return;
+      }
 
       if (startArg.startsWith('duel_')) {
         const duelId = startArg.replace('duel_', '');

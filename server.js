@@ -11,6 +11,8 @@ const {
   addHeart,
   updateStreakAndRewards,
   grantPurchaseItem,
+  createGiftPurchase,
+  getUserGifts,
 } = require('./db');
 const { verifyTelegramInitData, TelegramBotClient } = require('./telegram');
 
@@ -56,7 +58,12 @@ const ADMIN_IDS = (process.env.ADMIN_IDS || '6314842175')
   .map((s) => Number(s.trim()))
   .filter(Boolean);
 
-const bot = new TelegramBotClient({ token: BOT_TOKEN, webappUrl: WEBAPP_URL, adminIds: ADMIN_IDS });
+const bot = new TelegramBotClient({
+  token: BOT_TOKEN,
+  webappUrl: WEBAPP_URL,
+  botUsername: BOT_USERNAME,
+  adminIds: ADMIN_IDS,
+});
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -562,10 +569,15 @@ async function handleApi(req, res, urlObj) {
       });
     }
 
-    // 10. Магазин и покупки (Telegram Stars + Монеты + Смена скина)
+    // 10. Магазин и покупки (подписка на месяц / год + подарки друзьям)
     if (method === 'GET' && pathname === '/api/shop') {
+      const gifts = getUserGifts(user.telegram_id).map((g) => ({
+        ...g,
+        gift_url: `https://t.me/${BOT_USERNAME}?start=gift_${g.code}`,
+      }));
       return sendJson(res, 200, {
         items: Object.values(SHOP_CATALOG),
+        gifts,
         stars_live: bot.enabled,
       });
     }
@@ -595,21 +607,25 @@ async function handleApi(req, res, urlObj) {
     if (method === 'POST' && pathname === '/api/payments/create-invoice') {
       const body = await readJsonBody(req);
       const item = SHOP_CATALOG[body.item_code];
-      if (!item) return sendJson(res, 404, { error: 'Товар не найден' });
-      if (item.type === 'skin' && user.unlocked_skins.includes(item.skinId)) {
-        return sendJson(res, 400, { error: 'Этот скин уже есть в вашей коллекции!' });
-      }
+      if (!item) return sendJson(res, 404, { error: 'Подписка не найдена' });
+
+      const isGift = Boolean(body.is_gift);
+      const recipientUsername = String(body.recipient_username || '').replace(/^@/, '').trim();
 
       if (bot.enabled) {
-        const invoiceUrl = await bot.createStarsInvoiceLink(item.code, user.telegram_id);
-        return sendJson(res, 200, { mode: 'telegram_live', invoice_url: invoiceUrl, item });
+        const invoiceUrl = await bot.createStarsInvoiceLink(item.code, user.telegram_id, {
+          isGift,
+          recipientUsername,
+        });
+        return sendJson(res, 200, { mode: 'telegram_live', invoice_url: invoiceUrl, item, is_gift: isGift });
       }
 
-      // Локальный симулятор Telegram Stars invoice для демонстрации в браузере
       return sendJson(res, 200, {
         mode: 'demo_stars',
-        payload: `${item.code}:${user.telegram_id}`,
+        payload: isGift ? `${item.code}:${user.telegram_id}:gift:${recipientUsername}` : `${item.code}:${user.telegram_id}:self`,
         item,
+        is_gift: isGift,
+        recipient_username: recipientUsername,
       });
     }
 
@@ -619,13 +635,33 @@ async function handleApi(req, res, urlObj) {
       }
       const body = await readJsonBody(req);
       const item = SHOP_CATALOG[body.item_code];
-      if (!item) return sendJson(res, 404, { error: 'Товар не найден' });
+      if (!item) return sendJson(res, 404, { error: 'Подписка не найдена' });
 
       const fakeChargeId = `demo_xtr_${crypto.randomBytes(6).toString('hex')}`;
+      if (body.is_gift) {
+        const resGift = createGiftPurchase(
+          user.telegram_id,
+          item.code,
+          item.stars,
+          fakeChargeId,
+          body.recipient_username || ''
+        );
+        return sendJson(res, 200, {
+          ok: true,
+          charge_id: fakeChargeId,
+          is_gift: true,
+          delivered_direct: resGift.deliveredDirect,
+          gift_url: `https://t.me/${BOT_USERNAME}?start=gift_${resGift.gift.code}`,
+          item,
+          user: getOrCreateUser({ id: user.telegram_id }),
+        });
+      }
+
       grantPurchaseItem(user.telegram_id, item.code, 'XTR', item.stars, fakeChargeId);
       return sendJson(res, 200, {
         ok: true,
         charge_id: fakeChargeId,
+        is_gift: false,
         item,
         user: getOrCreateUser({ id: user.telegram_id }),
       });

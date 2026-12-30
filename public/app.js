@@ -19,6 +19,9 @@ const state = {
   config: { demo_mode: true, bot_username: 'LingoFoxPlayBot', webapp_url: window.location.origin },
   lessons: [],
   shopItems: [],
+  myGifts: [],
+  shopGiftMode: false,
+  selectedPlanCode: 'pro_30d',
   leaderboard: [],
   myRank: 1,
   duels: [],
@@ -396,6 +399,7 @@ async function loadAllData() {
   state.selectedDifficulty = meRes.user.difficulty || 'beginner';
   state.lessons = lessonsRes.lessons;
   state.shopItems = shopRes.items;
+  state.myGifts = shopRes.gifts || [];
   state.leaderboard = lbRes.leaderboard;
   state.myRank = lbRes.my_rank;
   state.duels = duelsRes.duels;
@@ -711,16 +715,35 @@ function renderLeaderboardTab() {
   `;
 }
 
-/* ==================== TAB 4: SHOP (SINGLE PRO SUBSCRIPTION 125 STARS) ==================== */
+/* ==================== TAB 4: SHOP (MONTH 125⭐ / YEAR 990⭐ + GIFT TO FRIEND) ==================== */
 function renderShopTab() {
   const u = state.user;
-  const item = state.shopItems[0];
-  if (!item) return;
+  const items = state.shopItems;
+  if (!items.length) return;
 
-  const perksHtml = (item.perks || [])
+  const selectedPlan = items.find((x) => x.code === state.selectedPlanCode) || items[0];
+  const isGift = state.shopGiftMode;
+
+  const plansHtml = items
+    .map((p) => {
+      const active = p.code === selectedPlan.code;
+      return `
+        <button type="button" class="plan-tile ${active ? 'active' : ''}" data-code="${p.code}">
+          ${p.badge ? `<span class="plan-badge">${escapeHtml(p.badge)}</span>` : ''}
+          <strong>${escapeHtml(p.periodLabel)}</strong>
+          <div class="plan-price">
+            <img src="/assets/icon-star.svg" alt="" />
+            <span>${p.stars} Stars</span>
+          </div>
+        </button>
+      `;
+    })
+    .join('');
+
+  const perksHtml = (selectedPlan.perks || [])
     .map(
       (perk) => `
-      <div style="display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:800;padding:6px 0">
+      <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;padding:5px 0">
         <img src="/assets/icon-check.svg" style="width:18px;height:18px;background:var(--green);border-radius:50%;padding:3px;flex-shrink:0" alt="" />
         <span>${escapeHtml(perk)}</span>
       </div>
@@ -728,37 +751,134 @@ function renderShopTab() {
     )
     .join('');
 
+  const giftsListHtml = state.myGifts.length
+    ? `
+      <div class="card">
+        <h3 style="margin:0 0 10px;font-size:16px;font-weight:900">Ваши подарочные сертификаты</h3>
+        <div class="duel-list">
+          ${state.myGifts
+            .map((g) => {
+              const period = g.days >= 365 ? '1 год (365 дн.)' : `${g.days} дн.`;
+              const statusBadge =
+                g.status === 'claimed'
+                  ? `<span class="duel-badge finished">Активирован${g.recipient_name ? ': ' + escapeHtml(g.recipient_name) : ''}</span>`
+                  : `<span class="duel-badge waiting">Ждёт получателя</span>`;
+              const shareBtn =
+                g.status === 'available'
+                  ? `<button class="btn btn-blue btn-sm share-gift-btn" data-url="${escapeHtml(g.gift_url)}" data-days="${g.days}" style="width:auto">Отправить</button>`
+                  : '';
+              return `
+                <div class="duel-row">
+                  <div class="duel-row-info">
+                    <strong>LingoFox PRO • ${period}</strong>
+                    ${statusBadge}
+                  </div>
+                  ${shareBtn}
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `
+    : '';
+
   const main = document.getElementById('mainContent');
   main.innerHTML = `
-    <h2 class="section-title"><img src="/assets/icon-crown.svg" class="title-icon" alt="" /> LingoFox PRO</h2>
+    <h2 class="section-title"><img src="/assets/icon-crown.svg" class="title-icon" alt="" /> Подписка LingoFox PRO</h2>
 
-    <div class="card" style="background:linear-gradient(180deg,#fffbeb 0%,#ffffff 55%);border-color:#f59e0b;border-bottom-color:#d97706;padding:20px 18px">
+    <div class="gift-toggle">
+      <button type="button" class="gift-toggle-btn ${!isGift ? 'active' : ''}" data-gift="0">Для себя</button>
+      <button type="button" class="gift-toggle-btn ${isGift ? 'active' : ''}" data-gift="1">Подарить другу</button>
+    </div>
+
+    <div class="card" style="background:linear-gradient(180deg,#fffbeb 0%,#ffffff 55%);border-color:#f59e0b;border-bottom-color:#d97706;padding:18px 16px">
       <div style="text-align:center;margin-bottom:14px">
-        <img src="/assets/icon-crown.svg" style="width:68px;height:68px;margin-bottom:6px" alt="PRO" />
-        <h3 style="margin:0 0 4px;font-size:21px;font-weight:900">${escapeHtml(item.title)}</h3>
-        <p style="margin:0;font-size:13px;font-weight:700;color:var(--text-muted)">
+        <img src="/assets/icon-crown.svg" style="width:60px;height:60px;margin-bottom:4px" alt="PRO" />
+        <h3 style="margin:0 0 4px;font-size:19px;font-weight:900">
+          ${isGift ? 'Подарите LingoFox PRO другу' : 'Выберите срок подписки'}
+        </h3>
+        <p style="margin:0;font-size:12.5px;font-weight:700;color:var(--text-muted)">
           ${
-            u.is_pro
-              ? `Подписка активна до <b>${new Date(u.pro_until).toLocaleDateString('ru-RU')}</b> — можно продлить ещё на 30 дней`
-              : 'Всё включено в одной подписке на 30 дней'
+            !isGift && u.is_pro
+              ? `Активна до <b>${new Date(u.pro_until).toLocaleDateString('ru-RU')}</b> • При продлении дни суммируются`
+              : isGift
+                ? 'Укажите @username друга или отправьте готовую подарочную ссылку в Telegram'
+                : 'Подписка действует ровно выбранный срок (30 дней или 1 год)'
           }
         </p>
       </div>
 
-      <div style="background:var(--surface);border:2px solid #fde68a;border-radius:16px;padding:10px 14px;margin-bottom:16px">
+      <div class="plans-grid">${plansHtml}</div>
+
+      ${
+        isGift
+          ? `<div style="margin-bottom:14px">
+               <input
+                 type="text"
+                 id="giftRecipientInput"
+                 class="select-input"
+                 placeholder="@username друга (необязательно — иначе выдадим ссылку)"
+               />
+             </div>`
+          : ''
+      }
+
+      <div style="background:var(--surface);border:2px solid #fde68a;border-radius:16px;padding:10px 13px;margin-bottom:15px">
         ${perksHtml}
       </div>
 
-      <button class="btn btn-stars buy-stars-btn" data-code="${item.code}" style="font-size:16px;padding:15px 18px">
+      <button class="btn btn-stars buy-stars-btn" data-code="${selectedPlan.code}" style="font-size:15.5px;padding:14px 16px">
         <img src="/assets/icon-star.svg" class="btn-icon" alt="" />
-        ${u.is_pro ? `Продлить PRO (+30 дней) — ${item.stars} Stars` : `Оформить PRO — ${item.stars} Stars`}
+        ${
+          isGift
+            ? `Подарить (${selectedPlan.days >= 365 ? '1 год' : '1 месяц'}) — ${selectedPlan.stars} Stars`
+            : `${u.is_pro ? 'Продлить' : 'Купить'} (${selectedPlan.days >= 365 ? '1 год' : '1 месяц'}) — ${selectedPlan.stars} Stars`
+        }
       </button>
     </div>
+
+    ${giftsListHtml}
   `;
 
-  main.querySelectorAll('.buy-stars-btn').forEach((btn) => {
-    btn.addEventListener('click', () => handleStarsPurchase(btn.dataset.code));
+  main.querySelectorAll('.gift-toggle-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.shopGiftMode = btn.dataset.gift === '1';
+      SoundFX.play('click');
+      renderShopTab();
+    });
   });
+
+  main.querySelectorAll('.plan-tile').forEach((tile) => {
+    tile.addEventListener('click', () => {
+      state.selectedPlanCode = tile.dataset.code;
+      SoundFX.play('levelSwitch');
+      renderShopTab();
+    });
+  });
+
+  main.querySelector('.buy-stars-btn').addEventListener('click', () => {
+    const input = document.getElementById('giftRecipientInput');
+    const recipientUsername = input ? input.value.trim() : '';
+    handleStarsPurchase(selectedPlan.code, { isGift: state.shopGiftMode, recipientUsername });
+  });
+
+  main.querySelectorAll('.share-gift-btn').forEach((btn) => {
+    btn.addEventListener('click', () => shareGiftLink(btn.dataset.url, Number(btn.dataset.days || 30)));
+  });
+}
+
+function shareGiftLink(giftUrl, days) {
+  const period = days >= 365 ? '1 год' : '1 месяц';
+  if (tg && tg.openTelegramLink && tg.initData) {
+    const share = `https://t.me/share/url?url=${encodeURIComponent(giftUrl)}&text=${encodeURIComponent(
+      `Дарю тебе подписку LingoFox PRO на ${period}! Нажми на ссылку, чтобы активировать.`
+    )}`;
+    tg.openTelegramLink(share);
+  } else {
+    navigator.clipboard.writeText(giftUrl).catch(() => {});
+    showToast('Подарочная ссылка скопирована!', 'success');
+  }
 }
 
 /* ==================== TAB 5: PROFILE & CUSTOM PHOTOS ==================== */
@@ -1474,11 +1594,11 @@ async function handleCoinsPurchase(itemCode) {
   }
 }
 
-async function handleStarsPurchase(itemCode) {
+async function handleStarsPurchase(itemCode, { isGift = false, recipientUsername = '' } = {}) {
   try {
     const inv = await apiFetch('/api/payments/create-invoice', {
       method: 'POST',
-      body: JSON.stringify({ item_code: itemCode }),
+      body: JSON.stringify({ item_code: itemCode, is_gift: isGift, recipient_username: recipientUsername }),
     });
 
     if (inv.mode === 'telegram_live' && tg && tg.openInvoice) {
@@ -1487,7 +1607,7 @@ async function handleStarsPurchase(itemCode) {
           SoundFX.play('stars');
           launchConfetti();
           haptic('success');
-          showToast('Оплата Stars прошла успешно!', 'success');
+          showToast(isGift ? 'Подарок оплачен! Ссылка уже в чате и ниже!' : 'Подписка PRO активирована!', 'success');
           await loadAllData();
         } else if (status === 'cancelled') {
           showToast('Оплата отменена', 'info');
@@ -1498,8 +1618,14 @@ async function handleStarsPurchase(itemCode) {
 
     openModal(`
       <img src="/assets/icon-star.svg" style="width:64px;height:64px" alt="Stars" />
-      <h2>Оплата Telegram Stars</h2>
-      <p><b>${escapeHtml(inv.item.title)}</b><br/>${escapeHtml(inv.item.description)}</p>
+      <h2>${isGift ? 'Подарок за Telegram Stars' : 'Оплата Telegram Stars'}</h2>
+      <p><b>${escapeHtml(inv.item.title)}</b><br/>${
+        isGift
+          ? recipientUsername
+            ? `Получатель: @${escapeHtml(recipientUsername.replace(/^@/, ''))}`
+            : 'Будет создана подарочная ссылка для друга'
+          : escapeHtml(inv.item.description)
+      }</p>
       <div class="stars-sheet-code">
         method: createInvoiceLink<br/>
         currency: "XTR" (Telegram Stars)<br/>
@@ -1517,13 +1643,30 @@ async function handleStarsPurchase(itemCode) {
       try {
         const conf = await apiFetch('/api/payments/demo-confirm', {
           method: 'POST',
-          body: JSON.stringify({ item_code: itemCode }),
+          body: JSON.stringify({ item_code: itemCode, is_gift: isGift, recipient_username: recipientUsername }),
         });
         closeModal();
         SoundFX.play('stars');
         launchConfetti();
-        showToast(`Покупка зачислена! Charge ID: ${conf.charge_id}`, 'success');
         await loadAllData();
+        if (conf.is_gift && !conf.delivered_direct && conf.gift_url) {
+          openModal(`
+            <img src="/assets/icon-crown.svg" style="width:68px;height:68px" alt="" />
+            <h2>Подарочная ссылка готова!</h2>
+            <p>Отправьте эту ссылку другу — подписка активируется автоматически:</p>
+            <div class="share-box">${escapeHtml(conf.gift_url)}</div>
+            <button class="btn btn-blue" id="shareNewGiftBtn">
+              <img src="/assets/icon-share.svg" class="btn-icon" alt="" /> Отправить другу
+            </button>
+            <button class="btn btn-outline" style="margin-top:8px" id="closeModalBtn">Закрыть</button>
+          `);
+          document.getElementById('shareNewGiftBtn').addEventListener('click', () => {
+            shareGiftLink(conf.gift_url, inv.item.days);
+          });
+          document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+        } else {
+          showToast(conf.is_gift ? 'Подарок доставлен другу!' : 'Подписка PRO активирована!', 'success');
+        }
       } catch (e) {
         showToast(e.message, 'error');
       }

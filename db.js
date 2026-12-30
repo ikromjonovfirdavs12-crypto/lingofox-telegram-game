@@ -17,15 +17,36 @@ const SHOP_CATALOG = {
   pro_30d: {
     code: 'pro_30d',
     type: 'subscription',
-    title: 'Подписка LingoFox PRO (30 дней)',
-    description: 'Бесконечные жизни, +25% к XP, все 3D-скины Линго и золотой статус PRO',
+    days: 30,
+    periodLabel: '1 месяц (30 дней)',
+    title: 'LingoFox PRO — 1 месяц',
+    description: 'PRO на 30 дней: жизни не тратятся, +25% к XP, все 3D-скины Линго и значок PRO',
     stars: 125,
+    badge: null,
     coins: null,
     icon: '/assets/icon-crown.svg',
     perks: [
-      'Бесконечные сердечки (жизни не тратятся)',
+      'Жизни не тратятся на весь срок подписки',
       '+25% бонус к XP за каждый урок и блиц',
-      'Доступ ко всем 3D-скинам маскота (Космонавт, Маг, Киберпанк)',
+      'Открываются все 3D-скины маскота (Космонавт, Маг, Киберпанк)',
+      'Золотой значок PRO в Изумрудной лиге',
+    ],
+  },
+  pro_365d: {
+    code: 'pro_365d',
+    type: 'subscription',
+    days: 365,
+    periodLabel: '1 год (365 дней)',
+    title: 'LingoFox PRO — 1 год',
+    description: 'PRO на целый год (выгода 34%): жизни не тратятся, +25% к XP, все 3D-скины и значок PRO',
+    stars: 990,
+    badge: 'Выгода −34%',
+    coins: null,
+    icon: '/assets/icon-crown.svg',
+    perks: [
+      'Полный год PRO (365 дней вместо 1500 ⭐)',
+      'Жизни не тратятся на весь год',
+      '+25% бонус к XP и все 3D-скины Линго',
       'Золотой значок PRO в Изумрудной лиге',
     ],
   },
@@ -127,6 +148,19 @@ function initDb() {
       amount             INTEGER NOT NULL,
       telegram_charge_id TEXT UNIQUE,
       created_at         TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS gifts (
+      code               TEXT PRIMARY KEY,
+      sender_id          INTEGER NOT NULL REFERENCES users(telegram_id),
+      recipient_id       INTEGER REFERENCES users(telegram_id),
+      recipient_username TEXT,
+      item_code          TEXT NOT NULL,
+      days               INTEGER NOT NULL,
+      status             TEXT DEFAULT 'available',
+      telegram_charge_id TEXT UNIQUE,
+      created_at         TEXT NOT NULL,
+      claimed_at         TEXT
     );
   `);
 
@@ -738,6 +772,29 @@ function updateStreakAndRewards(userId, baseXp, baseCoins, { countLesson = false
   return { earnedXp, earnedCoins, streak, streakUpdated, freezeUsed, proBonus: pro };
 }
 
+function activateProForUser(userId, days) {
+  const now = new Date().toISOString();
+  const user = db.prepare('SELECT pro_until FROM users WHERE telegram_id = ?').get(userId);
+  const baseTime =
+    user && user.pro_until && new Date(user.pro_until).getTime() > Date.now()
+      ? new Date(user.pro_until).getTime()
+      : Date.now();
+  const nextProUntil = new Date(baseTime + days * 86400_000).toISOString();
+  db.prepare('UPDATE users SET pro_until = ?, hearts = ?, hearts_updated_at = NULL WHERE telegram_id = ?').run(
+    nextProUntil,
+    MAX_HEARTS,
+    userId
+  );
+  for (const skinId of ['astronaut', 'wizard', 'cyber']) {
+    db.prepare('INSERT OR IGNORE INTO user_skins (user_id, skin_id, unlocked_at) VALUES (?, ?, ?)').run(
+      userId,
+      skinId,
+      now
+    );
+  }
+  return nextProUntil;
+}
+
 function grantPurchaseItem(userId, itemCode, currency, amount, chargeId = null) {
   const item = SHOP_CATALOG[itemCode];
   if (!item) throw new Error('Неизвестный товар');
@@ -757,24 +814,7 @@ function grantPurchaseItem(userId, itemCode, currency, amount, chargeId = null) 
   } else if (item.type === 'freeze') {
     db.prepare('UPDATE users SET streak_freezes = streak_freezes + 1 WHERE telegram_id = ?').run(userId);
   } else if (item.type === 'subscription') {
-    const user = db.prepare('SELECT pro_until FROM users WHERE telegram_id = ?').get(userId);
-    const baseTime =
-      user && user.pro_until && new Date(user.pro_until).getTime() > Date.now()
-        ? new Date(user.pro_until).getTime()
-        : Date.now();
-    const nextProUntil = new Date(baseTime + 30 * 86400_000).toISOString();
-    db.prepare('UPDATE users SET pro_until = ?, hearts = ?, hearts_updated_at = NULL WHERE telegram_id = ?').run(
-      nextProUntil,
-      MAX_HEARTS,
-      userId
-    );
-    for (const skinId of ['astronaut', 'wizard', 'cyber']) {
-      db.prepare('INSERT OR IGNORE INTO user_skins (user_id, skin_id, unlocked_at) VALUES (?, ?, ?)').run(
-        userId,
-        skinId,
-        now
-      );
-    }
+    activateProForUser(userId, item.days || 30);
   } else if (item.type === 'skin') {
     db.prepare('INSERT OR IGNORE INTO user_skins (user_id, skin_id, unlocked_at) VALUES (?, ?, ?)').run(
       userId,
@@ -792,6 +832,109 @@ function grantPurchaseItem(userId, itemCode, currency, amount, chargeId = null) 
   return { alreadyProcessed: false, item };
 }
 
+function createGiftPurchase(senderId, itemCode, amount, chargeId, recipientUsername = '') {
+  const item = SHOP_CATALOG[itemCode];
+  if (!item || item.type !== 'subscription') throw new Error('Подарить можно только подписку PRO');
+
+  if (chargeId) {
+    const existingGift = db.prepare('SELECT * FROM gifts WHERE telegram_charge_id = ?').get(chargeId);
+    if (existingGift) {
+      return { alreadyProcessed: true, gift: existingGift, item, deliveredDirect: existingGift.status === 'claimed' };
+    }
+  }
+
+  const now = new Date().toISOString();
+  const cleanUsername = String(recipientUsername || '').replace(/^@/, '').trim();
+  const code = require('node:crypto').randomBytes(4).toString('hex');
+
+  let recipient = null;
+  if (cleanUsername) {
+    recipient = db.prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?)').get(cleanUsername);
+  }
+
+  if (recipient && recipient.telegram_id !== senderId) {
+    activateProForUser(recipient.telegram_id, item.days || 30);
+    db.prepare(`
+      INSERT INTO gifts (code, sender_id, recipient_id, recipient_username, item_code, days, status, telegram_charge_id, created_at, claimed_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'claimed', ?, ?, ?)
+    `).run(code, senderId, recipient.telegram_id, cleanUsername, itemCode, item.days || 30, chargeId, now, now);
+
+    db.prepare(`
+      INSERT INTO purchases (user_id, item_code, currency, amount, telegram_charge_id, created_at)
+      VALUES (?, ?, 'XTR', ?, ?, ?)
+    `).run(senderId, `gift_${itemCode}`, amount, chargeId, now);
+
+    return {
+      alreadyProcessed: false,
+      item,
+      deliveredDirect: true,
+      recipient,
+      gift: db.prepare('SELECT * FROM gifts WHERE code = ?').get(code),
+    };
+  }
+
+  db.prepare(`
+    INSERT INTO gifts (code, sender_id, recipient_username, item_code, days, status, telegram_charge_id, created_at)
+    VALUES (?, ?, ?, ?, ?, 'available', ?, ?)
+  `).run(code, senderId, cleanUsername || null, itemCode, item.days || 30, chargeId, now);
+
+  db.prepare(`
+    INSERT INTO purchases (user_id, item_code, currency, amount, telegram_charge_id, created_at)
+    VALUES (?, ?, 'XTR', ?, ?, ?)
+  `).run(senderId, `gift_${itemCode}`, amount, chargeId, now);
+
+  return {
+    alreadyProcessed: false,
+    item,
+    deliveredDirect: false,
+    recipient: null,
+    gift: db.prepare('SELECT * FROM gifts WHERE code = ?').get(code),
+  };
+}
+
+function claimGiftCode(code, recipientUser) {
+  const gift = db
+    .prepare(`
+      SELECT g.*, s.first_name as sender_name, s.username as sender_username
+      FROM gifts g
+      JOIN users s ON s.telegram_id = g.sender_id
+      WHERE g.code = ?
+    `)
+    .get(code);
+
+  if (!gift) return { ok: false, error: 'Подарочный код не найден' };
+  if (gift.status !== 'available') {
+    return { ok: false, error: 'Этот подарок уже был активирован ранее' };
+  }
+
+  const now = new Date().toISOString();
+  const proUntil = activateProForUser(recipientUser.telegram_id, gift.days || 30);
+  db.prepare(`
+    UPDATE gifts
+    SET recipient_id = ?, recipient_username = COALESCE(?, recipient_username), status = 'claimed', claimed_at = ?
+    WHERE code = ?
+  `).run(recipientUser.telegram_id, recipientUser.username || null, now, code);
+
+  return {
+    ok: true,
+    gift: { ...gift, status: 'claimed', recipient_id: recipientUser.telegram_id },
+    proUntil,
+  };
+}
+
+function getUserGifts(userId) {
+  return db
+    .prepare(`
+      SELECT g.*, r.first_name as recipient_name
+      FROM gifts g
+      LEFT JOIN users r ON r.telegram_id = g.recipient_id
+      WHERE g.sender_id = ?
+      ORDER BY g.created_at DESC
+      LIMIT 15
+    `)
+    .all(userId);
+}
+
 module.exports = {
   db,
   initDb,
@@ -803,4 +946,7 @@ module.exports = {
   addHeart,
   updateStreakAndRewards,
   grantPurchaseItem,
+  createGiftPurchase,
+  claimGiftCode,
+  getUserGifts,
 };
