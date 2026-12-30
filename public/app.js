@@ -991,7 +991,7 @@ function renderProfileTab() {
     tile.addEventListener('click', async () => {
       if (tile.dataset.unlocked !== 'true') {
         SoundFX.play('click');
-        showToast('Откройте этот образ в магазине', 'info');
+        showToast('Все 3D-скины открываются с подпиской LingoFox PRO!', 'info');
         return;
       }
       try {
@@ -1609,6 +1609,7 @@ async function handleStarsPurchase(itemCode, { isGift = false, recipientUsername
           haptic('success');
           showToast(isGift ? 'Подарок оплачен! Ссылка уже в чате и ниже!' : 'Подписка PRO активирована!', 'success');
           await loadAllData();
+          setTimeout(() => loadAllData().catch(() => {}), 1500);
         } else if (status === 'cancelled') {
           showToast('Оплата отменена', 'info');
         }

@@ -697,12 +697,12 @@ async function handleApi(req, res, urlObj) {
       const lessonId = Number(body.lesson_id || 0);
       const dataUrl = String(body.data_url || '');
 
-      const match = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,(.+)$/i);
+      const match = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i);
       if (!match) {
-        return sendJson(res, 400, { error: 'Поддерживаются только изображения PNG, JPG, WebP или SVG' });
+        return sendJson(res, 400, { error: 'Поддерживаются только изображения PNG, JPG или WebP' });
       }
 
-      const extMap = { png: 'png', jpeg: 'jpg', jpg: 'jpg', webp: 'webp', 'svg+xml': 'svg' };
+      const extMap = { png: 'png', jpeg: 'jpg', jpg: 'jpg', webp: 'webp' };
       const ext = extMap[match[1].toLowerCase()];
       const buffer = Buffer.from(match[2], 'base64');
       if (buffer.length > 2 * 1024 * 1024) {
