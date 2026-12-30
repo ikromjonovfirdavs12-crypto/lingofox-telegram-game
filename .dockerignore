@@ -1,0 +1,6 @@
+.env
+data/
+public/uploads/
+node_modules/
+.git/
+*.log

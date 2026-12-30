@@ -1,0 +1,12 @@
+{
+  "name": "duolingo-telegram-mini-app",
+  "version": "1.0.0",
+  "description": "Обучающая игра в стиле Duolingo для Telegram Mini Apps с SQLite, режимами игры, своими иконками и оплатой Telegram Stars",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

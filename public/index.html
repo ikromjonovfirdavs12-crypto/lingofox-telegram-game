@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LingoFox — Обучающая игра в стиле Duolingo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <canvas id="confettiCanvas" class="confetti-canvas"></canvas>
+
+  <div id="app" class="app-shell">
+    <!-- Демо-панель (показывается только при открытии в обычном браузере вне Telegram) -->
+    <div id="demoBar" class="demo-bar hidden">
+      <span class="demo-label">Демо-режим браузера</span>
+      <div class="demo-controls">
+        <button id="switchUserBtn" class="demo-chip" title="Переключить игрока для теста дуэли">
+          Вы (Демо)
+        </button>
+      </div>
+    </div>
+
+    <!-- Верхняя панель статуса (HUD) с настоящими векторными иконками -->
+    <header class="hud">
+      <div class="hud-stat" title="Серия дней подряд (Стрик)">
+        <img src="/assets/icon-flame.svg" alt="Стрик" class="hud-icon" />
+        <span id="hudStreak" class="hud-val streak">0</span>
+      </div>
+      <div class="hud-stat" title="Очки опыта (XP)">
+        <img src="/assets/icon-star.svg" alt="XP" class="hud-icon" />
+        <span id="hudXp" class="hud-val xp">0</span>
+      </div>
+      <div class="hud-stat" title="Игровые монеты">
+        <img src="/assets/icon-coin.svg" alt="Монеты" class="hud-icon" />
+        <span id="hudCoins" class="hud-val coins">0</span>
+      </div>
+      <div class="hud-stat" id="hudHeartsWrap" title="Жизни (сердечки)">
+        <img src="/assets/icon-heart.svg" alt="Жизни" class="hud-icon" />
+        <span id="hudHearts" class="hud-val hearts">5</span>
+      </div>
+      <button id="soundToggleBtn" class="sound-btn" title="Звуковые эффекты">
+        <img id="soundToggleIcon" src="/assets/icon-sound-on.svg" alt="Звук" />
+      </button>
+    </header>
+
+    <!-- Основной экран -->
+    <main id="mainContent" class="main-content">
+      <div class="loading-state">
+        <img src="/assets/mascot-default.jpg" alt="LingoFox" class="loading-mascot" />
+        <p>Загружаем мир LingoFox...</p>
+      </div>
+    </main>
+
+    <!-- Нижняя навигация с настоящими векторными иконками -->
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-tab="learn">
+        <img src="/assets/nav-learn.svg" alt="" class="nav-icon" />
+        <span>Учиться</span>
+      </button>
+      <button class="nav-btn" data-tab="modes">
+        <img src="/assets/nav-modes.svg" alt="" class="nav-icon" />
+        <span>Режимы</span>
+      </button>
+      <button class="nav-btn" data-tab="leaderboard">
+        <img src="/assets/nav-leaderboard.svg" alt="" class="nav-icon" />
+        <span>Рейтинг</span>
+      </button>
+      <button class="nav-btn" data-tab="shop">
+        <img src="/assets/nav-shop.svg" alt="" class="nav-icon" />
+        <span>Магазин</span>
+      </button>
+      <button class="nav-btn" data-tab="profile">
+        <img src="/assets/nav-profile.svg" alt="" class="nav-icon" />
+        <span>Профиль</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Полноэкранный игровой экран -->
+  <div id="gameOverlay" class="game-overlay hidden"></div>
+
+  <!-- Модальное окно -->
+  <div id="modalBackdrop" class="modal-backdrop hidden"></div>
+
+  <!-- Всплывающие уведомления -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

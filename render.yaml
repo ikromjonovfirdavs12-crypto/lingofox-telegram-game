@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: lingofox-telegram-game
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: BOT_USERNAME
+        value: LingoFoxPlayBot
+      - key: DEMO_MODE
+        value: "false"
