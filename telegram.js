@@ -221,7 +221,7 @@ class TelegramBotClient {
         ],
       });
 
-      await this.setBotProfilePhoto(path.join('photos', 'fox-avatar.jpg'));
+      await this.setBotProfilePhoto('mascot-default.jpg');
 
       if (this.webappUrl.startsWith('https://')) {
         await this.apiCall('setChatMenuButton', {
@@ -259,10 +259,10 @@ class TelegramBotClient {
 
   _getSkinPhotoPath(skinId) {
     const map = {
-      default: path.join('photos', 'fox-avatar.jpg'),
-      astronaut: path.join('photos', 'skin-astronaut.jpg'),
-      wizard: path.join('photos', 'skin-wizard.jpg'),
-      cyber: path.join('photos', 'skin-cyber.jpg'),
+      default: 'mascot-default.jpg',
+      astronaut: 'mascot-astronaut.jpg',
+      wizard: 'mascot-wizard.jpg',
+      cyber: 'mascot-cyber.jpg',
     };
     return map[skinId] || map.default;
   }
@@ -295,7 +295,7 @@ class TelegramBotClient {
       const result = grantPurchaseItem(userId, itemCode, 'XTR', p.total_amount, p.telegram_payment_charge_id);
       await this.sendLocalPhoto(
         msg.chat.id,
-        path.join('photos', 'bot-banner.jpg'),
+        'bot-welcome.jpg',
         `<b>Оплата Telegram Stars прошла успешно!</b>\n\nТовар «${result.item.title}» зачислен на ваш аккаунт.\nНажмите кнопку ниже, чтобы вернуться в LingoFox!`,
         {
           reply_markup: {
@@ -348,7 +348,7 @@ class TelegramBotClient {
         const duelUrl = `${this.webappUrl}/?startapp=duel_${duelId}`;
         await this.sendLocalPhoto(
           msg.chat.id,
-          path.join('photos', 'bot-banner.jpg'),
+          'bot-welcome.jpg',
           `<b>Вас вызвали на дуэль #${duelId} в LingoFox!</b>\n\nОтветьте на 5 одинаковых вопросов быстрее и точнее соперника, чтобы забрать <b>+60 XP</b> и <b>40 монет</b>!`,
           {
             reply_markup: {
@@ -361,7 +361,7 @@ class TelegramBotClient {
 
       await this.sendLocalPhoto(
         msg.chat.id,
-        path.join('photos', 'bot-banner.jpg'),
+        'bot-welcome.jpg',
         `<b>Привет, ${msg.from.first_name}! Добро пожаловать в LingoFox!</b>\n\n` +
           `Выбирай свой уровень прямо внутри игры — <b>Новичок</b>, <b>Средний</b> или <b>Профи</b> — и тренируй английский по 5 минут в день:\n` +
           `• Интерактивные уроки с озвучкой фраз\n` +

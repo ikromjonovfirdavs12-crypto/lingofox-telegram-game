@@ -8,10 +8,10 @@ const DIFFICULTY_META = {
 };
 
 const SKIN_PHOTO_MAP = {
-  default: '/assets/photos/fox-avatar.jpg',
-  astronaut: '/assets/photos/skin-astronaut.jpg',
-  wizard: '/assets/photos/skin-wizard.jpg',
-  cyber: '/assets/photos/skin-cyber.jpg',
+  default: '/assets/mascot-default.jpg',
+  astronaut: '/assets/mascot-astronaut.jpg',
+  wizard: '/assets/mascot-wizard.jpg',
+  cyber: '/assets/mascot-cyber.jpg',
 };
 
 const state = {
@@ -474,7 +474,7 @@ function renderLearnTab() {
   const main = document.getElementById('mainContent');
   main.innerHTML = `
     <div class="hero-banner">
-      <img src="/assets/photos/bot-banner.jpg" alt="LingoFox" class="hero-cover-img" />
+      <img src="/assets/bot-welcome.jpg" alt="LingoFox" class="hero-cover-img" />
       <div class="hero-overlay-body">
         <img src="${escapeHtml(getMascotUrl(u))}" alt="Линго" class="hero-mascot" />
         <div class="hero-info">
@@ -776,10 +776,10 @@ function renderProfileTab() {
   const u = state.user;
   const diffMeta = DIFFICULTY_META[u.difficulty || 'beginner'] || DIFFICULTY_META.beginner;
   const allSkins = [
-    { id: 'default', label: 'Лиса' },
+    { id: 'default', label: 'Линго' },
     { id: 'astronaut', label: 'Космос' },
-    { id: 'wizard', label: 'Сова' },
-    { id: 'cyber', label: 'Токио' },
+    { id: 'wizard', label: 'Маг' },
+    { id: 'cyber', label: 'Кибер' },
   ];
 
   const skinsHtml = allSkins
