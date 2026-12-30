@@ -9,5 +9,7 @@ services:
         sync: false
       - key: BOT_USERNAME
         value: LingoFoxPlayBot
+      - key: ADMIN_IDS
+        value: "6314842175"
       - key: DEMO_MODE
         value: "false"

@@ -51,7 +51,12 @@ if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 }
 
-const bot = new TelegramBotClient({ token: BOT_TOKEN, webappUrl: WEBAPP_URL });
+const ADMIN_IDS = (process.env.ADMIN_IDS || '6314842175')
+  .split(',')
+  .map((s) => Number(s.trim()))
+  .filter(Boolean);
+
+const bot = new TelegramBotClient({ token: BOT_TOKEN, webappUrl: WEBAPP_URL, adminIds: ADMIN_IDS });
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',

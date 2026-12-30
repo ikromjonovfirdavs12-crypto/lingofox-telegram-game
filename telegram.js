@@ -33,12 +33,17 @@ function verifyTelegramInitData(initData, botToken) {
 }
 
 class TelegramBotClient {
-  constructor({ token, webappUrl }) {
+  constructor({ token, webappUrl, adminIds = [] }) {
     this.token = token || '';
     this.webappUrl = webappUrl || 'http://localhost:3000';
+    this.adminIds = new Set(adminIds.map((id) => Number(id)).filter(Boolean));
     this.offset = 0;
     this.running = false;
     this.photoFileIdCache = new Map();
+  }
+
+  isAdmin(userId) {
+    return this.adminIds.has(Number(userId));
   }
 
   get enabled() {
@@ -305,6 +310,68 @@ class TelegramBotClient {
 
     const msg = upd.message;
     if (!msg) return;
+
+    // Админ-команда /stats — статистика реальных игроков (видна только владельцу бота)
+    if (msg.text && msg.text.startsWith('/stats')) {
+      if (!this.isAdmin(msg.from.id)) {
+        await this.sendMessage(msg.chat.id, 'Эта команда доступна только администратору бота.');
+        return;
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      const realFilter = 'telegram_id NOT IN (100001, 100002, 900001, 900002, 900003, 900004, 900005, 900006, 900007)';
+
+      const totalUsers = db.prepare(`SELECT COUNT(*) as c FROM users WHERE ${realFilter}`).get().c;
+      const newToday = db
+        .prepare(`SELECT COUNT(*) as c FROM users WHERE ${realFilter} AND substr(created_at, 1, 10) = ?`)
+        .get(today).c;
+      const activeToday = db
+        .prepare(`SELECT COUNT(*) as c FROM users WHERE ${realFilter} AND last_lesson_date = ?`)
+        .get(today).c;
+      const totalLessons = db
+        .prepare(`SELECT COALESCE(SUM(lessons_completed), 0) as c FROM users WHERE ${realFilter}`)
+        .get().c;
+      const totalDuels = db.prepare('SELECT COUNT(*) as c FROM duels').get().c;
+      const starsRow = db
+        .prepare("SELECT COUNT(*) as cnt, COALESCE(SUM(amount), 0) as total FROM purchases WHERE currency = 'XTR'")
+        .get();
+      const levels = db
+        .prepare(`SELECT difficulty, COUNT(*) as c FROM users WHERE ${realFilter} GROUP BY difficulty`)
+        .all();
+      const lvlMap = { beginner: 0, intermediate: 0, pro: 0 };
+      for (const r of levels) {
+        if (r.difficulty in lvlMap) lvlMap[r.difficulty] = r.c;
+      }
+
+      const recent = db
+        .prepare(
+          `SELECT first_name, username, xp, streak_days, created_at FROM users WHERE ${realFilter} ORDER BY created_at DESC LIMIT 8`
+        )
+        .all();
+
+      const recentLines = recent.length
+        ? recent
+            .map((u, i) => {
+              const handle = u.username ? `@${u.username}` : 'без username';
+              const date = (u.created_at || '').slice(0, 10);
+              return `${i + 1}. <b>${u.first_name}</b> (${handle}) — ${u.xp} XP, стрик ${u.streak_days} (${date})`;
+            })
+            .join('\n')
+        : 'Пока нет игроков';
+
+      await this.sendMessage(
+        msg.chat.id,
+        `📊 <b>Статистика LingoFox</b>\n\n` +
+          `👥 Всего реальных игроков: <b>${totalUsers}</b>\n` +
+          `🆕 Зашло сегодня: <b>${newToday}</b>\n` +
+          `🔥 Активны сегодня: <b>${activeToday}</b>\n` +
+          `📚 Пройдено уроков: <b>${totalLessons}</b>\n` +
+          `⚔️ Создано дуэлей: <b>${totalDuels}</b>\n` +
+          `⭐ Покупок Telegram Stars: <b>${starsRow.cnt}</b> (на <b>${starsRow.total} ⭐</b>)\n\n` +
+          `🎓 <b>По уровням:</b> Новичок: ${lvlMap.beginner} • Средний: ${lvlMap.intermediate} • Профи: ${lvlMap.pro}\n\n` +
+          `🕒 <b>Последние игроки:</b>\n${recentLines}`
+      );
+      return;
+    }
 
     if (msg.successful_payment) {
       const p = msg.successful_payment;
