@@ -1092,10 +1092,25 @@ function serveStatic(req, res, pathname) {
   fs.createReadStream(indexHtml).pipe(res);
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   if (urlObj.pathname === '/health') {
-    return sendJson(res, 200, { ok: true, bot_live: bot.enabled, webapp_url: WEBAPP_URL });
+    return sendJson(res, 200, { ok: true, bot_live: bot.enabled, bot_mode: bot.mode, webapp_url: WEBAPP_URL });
+  }
+  if (req.method === 'POST' && urlObj.pathname === '/telegram-webhook') {
+    const headerSecret = req.headers['x-telegram-bot-api-secret-token'] || '';
+    if (bot.webhookSecret && headerSecret !== bot.webhookSecret) {
+      return sendJson(res, 403, { error: 'Invalid webhook secret' });
+    }
+    try {
+      const upd = await readJsonBody(req);
+      // Отвечаем Telegram мгновенно (200 OK), обработку запускаем сразу же
+      sendJson(res, 200, { ok: true });
+      bot.handleWebhookUpdate(upd);
+    } catch (err) {
+      sendJson(res, 400, { error: err.message });
+    }
+    return;
   }
   if (urlObj.pathname.startsWith('/api/')) {
     return handleApi(req, res, urlObj);

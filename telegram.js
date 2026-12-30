@@ -48,7 +48,15 @@ class TelegramBotClient {
     this.adminIds = new Set(adminIds.map((id) => Number(id)).filter(Boolean));
     this.offset = 0;
     this.running = false;
+    this.mode = 'none';
+    this.webhookSecret = this.token
+      ? crypto.createHash('sha256').update(`lingofox_wh_${this.token}`).digest('hex').slice(0, 48)
+      : '';
     this.photoFileIdCache = new Map();
+  }
+
+  get useWebhook() {
+    return this.enabled && this.webappUrl.startsWith('https://') && process.env.USE_POLLING !== 'true';
   }
 
   isAdmin(userId) {
@@ -210,8 +218,36 @@ class TelegramBotClient {
     if (this.running) return;
     this.running = true;
     await this._configureBotUi();
-    console.log('[Bot] Telegram Bot polling запущен (реальные фото, уровни сложности, меню Mini App и Telegram Stars).');
+
+    if (this.useWebhook) {
+      try {
+        const webhookUrl = `${this.webappUrl}/telegram-webhook`;
+        await this.apiCall('setWebhook', {
+          url: webhookUrl,
+          secret_token: this.webhookSecret,
+          allowed_updates: ['message', 'pre_checkout_query'],
+          drop_pending_updates: false,
+        });
+        this.mode = 'webhook';
+        console.log('[Bot] Telegram WEBHOOK 24/7 успешно активирован:', webhookUrl);
+        return;
+      } catch (err) {
+        console.error('[Bot] Не удалось включить webhook, переключаюсь на polling:', err.message);
+      }
+    }
+
+    await this.apiCall('deleteWebhook', { drop_pending_updates: false }).catch(() => {});
+    this.mode = 'polling';
+    console.log('[Bot] Telegram Bot polling запущен (локальный режим).');
     this._pollLoop();
+  }
+
+  async handleWebhookUpdate(upd) {
+    try {
+      await this._handleUpdate(upd);
+    } catch (err) {
+      console.error('[Bot] Webhook update error:', err.message);
+    }
   }
 
   async _configureBotUi() {
