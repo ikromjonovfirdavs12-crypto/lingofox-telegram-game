@@ -592,13 +592,15 @@ function renderModesTab() {
       <div class="mode-top">
         <img src="/assets/icon-chess.svg" class="mode-icon" style="background:linear-gradient(135deg,#dcfce7,#bbf7d0)" alt="Шахматы" />
         <div>
-          <h3>Шахматы с Линго (English Chess)</h3>
-          <p>Сыграйте полноценную партию в шахматы против ИИ (Новичок / Средний / Профи) и учите названия фигур на английском! Побед: <b>${u.chess_wins || 0}</b></p>
+          <h3>Шахматный клуб LingoFox</h3>
+          <p><b>6 уровней обучения</b>, <b>5 ботов (ELO 400–2000)</b>, <b>онлайн-партии с друзьями</b> и плавные анимации ходов! Побед: <b>${u.chess_wins || 0}</b></p>
         </div>
       </div>
-      <button id="startChessBtn" class="btn btn-green">
-        <img src="/assets/icon-chess.svg" class="btn-icon" alt="" /> Играть в Шахматы (+80 XP)
-      </button>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px">
+        <button id="chessLearnBtn" class="btn btn-green btn-sm">Учиться</button>
+        <button id="chessBotsBtn" class="btn btn-orange btn-sm">Боты (5)</button>
+        <button id="chessPvpBtn" class="btn btn-blue btn-sm">С людьми</button>
+      </div>
     </div>
 
     <div class="card mode-card">
@@ -643,9 +645,17 @@ function renderModesTab() {
     </div>
   `;
 
-  document.getElementById('startChessBtn').addEventListener('click', () => {
+  document.getElementById('chessLearnBtn').addEventListener('click', () => {
     SoundFX.play('click');
-    startChessMode();
+    window.LingoChess.openChessHub('learn');
+  });
+  document.getElementById('chessBotsBtn').addEventListener('click', () => {
+    SoundFX.play('click');
+    window.LingoChess.openChessHub('bots');
+  });
+  document.getElementById('chessPvpBtn').addEventListener('click', () => {
+    SoundFX.play('click');
+    window.LingoChess.openChessHub('pvp');
   });
   document.getElementById('startBlitzBtn').addEventListener('click', () => {
     SoundFX.play('click');
@@ -2292,8 +2302,27 @@ async function init() {
     state.activeTab = 'modes';
     renderCurrentTab();
     acceptDuel(duelId);
+  } else if (startParam && startParam.startsWith('chess_')) {
+    const chessId = startParam.replace('chess_', '');
+    state.activeTab = 'modes';
+    renderCurrentTab();
+    window.LingoChess.openOnlineChessMatch(chessId, false);
   }
 }
+
+// Экспорт хелперов для модуля public/chess.js
+window.LingoApp = {
+  apiFetch,
+  escapeHtml,
+  showToast,
+  loadAllData,
+  openModal,
+  closeModal,
+  launchConfetti,
+  speakEnglish,
+  getUser: () => state.user,
+  playSfx: (type, combo) => SoundFX.play(type, combo),
+};
 
 init().catch((err) => {
   document.getElementById('mainContent').innerHTML = `

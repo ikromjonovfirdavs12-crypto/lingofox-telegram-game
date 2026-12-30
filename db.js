@@ -165,6 +165,36 @@ function initDb() {
       created_at         TEXT NOT NULL,
       claimed_at         TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS chess_games (
+      id             TEXT PRIMARY KEY,
+      white_id       INTEGER NOT NULL REFERENCES users(telegram_id),
+      black_id       INTEGER REFERENCES users(telegram_id),
+      board_json     TEXT NOT NULL,
+      turn           TEXT DEFAULT 'w',
+      moves_count    INTEGER DEFAULT 0,
+      last_move_json TEXT,
+      status         TEXT DEFAULT 'waiting', -- waiting | active | finished
+      winner_id      INTEGER,
+      result_reason  TEXT,
+      created_at     TEXT NOT NULL,
+      updated_at     TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS chess_lesson_progress (
+      user_id      INTEGER NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+      lesson_num   INTEGER NOT NULL,
+      completed_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, lesson_num)
+    );
+
+    CREATE TABLE IF NOT EXISTS chess_bot_wins (
+      user_id    INTEGER NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+      bot_level  INTEGER NOT NULL,
+      wins_count INTEGER DEFAULT 1,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, bot_level)
+    );
   `);
 
   ensureMigrations();

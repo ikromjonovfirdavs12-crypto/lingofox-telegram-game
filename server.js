@@ -414,6 +414,258 @@ async function handleApi(req, res, urlObj) {
       });
     }
 
+    // 7.6. Шахматный центр (прогресс уроков, побеждённые боты и онлайн PvP матчи с друзьями)
+    if (method === 'GET' && pathname === '/api/chess/hub') {
+      const completedLessons = db
+        .prepare('SELECT lesson_num FROM chess_lesson_progress WHERE user_id = ?')
+        .all(user.telegram_id)
+        .map((r) => r.lesson_num);
+
+      const botWinsRows = db
+        .prepare('SELECT bot_level, wins_count FROM chess_bot_wins WHERE user_id = ?')
+        .all(user.telegram_id);
+      const botWins = {};
+      for (const r of botWinsRows) botWins[r.bot_level] = r.wins_count;
+
+      const games = db
+        .prepare(`
+          SELECT g.id, g.white_id, g.black_id, g.turn, g.moves_count, g.status, g.winner_id, g.result_reason, g.updated_at,
+                 w.first_name as white_name, b.first_name as black_name
+          FROM chess_games g
+          JOIN users w ON w.telegram_id = g.white_id
+          LEFT JOIN users b ON b.telegram_id = g.black_id
+          WHERE g.white_id = ? OR g.black_id = ? OR g.status = 'waiting'
+          ORDER BY g.updated_at DESC
+          LIMIT 20
+        `)
+        .all(user.telegram_id, user.telegram_id)
+        .map((g) => ({
+          ...g,
+          share_tg_url: `https://t.me/${BOT_USERNAME}?start=chess_${g.id}`,
+          share_local_url: `${WEBAPP_URL}/?startapp=chess_${g.id}`,
+        }));
+
+      return sendJson(res, 200, {
+        completed_lessons: completedLessons,
+        bot_wins: botWins,
+        games,
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/chess/lesson/complete') {
+      const body = await readJsonBody(req);
+      const lessonNum = Number(body.lesson_num || 0);
+      if (lessonNum < 1 || lessonNum > 6) {
+        return sendJson(res, 400, { error: 'Некорректный номер урока шахмат' });
+      }
+      const existing = db
+        .prepare('SELECT lesson_num FROM chess_lesson_progress WHERE user_id = ? AND lesson_num = ?')
+        .get(user.telegram_id, lessonNum);
+      if (!existing) {
+        db.prepare('INSERT INTO chess_lesson_progress (user_id, lesson_num, completed_at) VALUES (?, ?, ?)').run(
+          user.telegram_id,
+          lessonNum,
+          new Date().toISOString()
+        );
+      }
+      const reward = updateStreakAndRewards(user.telegram_id, existing ? 20 : 45, existing ? 10 : 25);
+      return sendJson(res, 200, { ok: true, reward, user: getOrCreateUser({ id: user.telegram_id }) });
+    }
+
+    if (method === 'POST' && pathname === '/api/chess/bot/finish') {
+      const body = await readJsonBody(req);
+      const botLevel = Math.max(1, Math.min(5, Number(body.bot_level || 1)));
+      const outcome = String(body.outcome || 'win');
+      const now = new Date().toISOString();
+
+      let xpBase = 15;
+      let coinBase = 10;
+      if (outcome === 'win') {
+        xpBase = 40 + botLevel * 22;
+        coinBase = 20 + botLevel * 12;
+        db.prepare('UPDATE users SET chess_wins = COALESCE(chess_wins, 0) + 1 WHERE telegram_id = ?').run(user.telegram_id);
+        const ex = db
+          .prepare('SELECT wins_count FROM chess_bot_wins WHERE user_id = ? AND bot_level = ?')
+          .get(user.telegram_id, botLevel);
+        if (ex) {
+          db.prepare('UPDATE chess_bot_wins SET wins_count = wins_count + 1, updated_at = ? WHERE user_id = ? AND bot_level = ?').run(
+            now,
+            user.telegram_id,
+            botLevel
+          );
+        } else {
+          db.prepare('INSERT INTO chess_bot_wins (user_id, bot_level, wins_count, updated_at) VALUES (?, ?, 1, ?)').run(
+            user.telegram_id,
+            botLevel,
+            now
+          );
+        }
+      } else if (outcome === 'draw') {
+        xpBase = 30;
+        coinBase = 15;
+      }
+      const reward = updateStreakAndRewards(user.telegram_id, xpBase, coinBase);
+      return sendJson(res, 200, { ok: true, bot_level: botLevel, outcome, reward, user: getOrCreateUser({ id: user.telegram_id }) });
+    }
+
+    // Онлайн PvP шахматы: создать матч
+    if (method === 'POST' && pathname === '/api/chess/games') {
+      const gameId = crypto.randomBytes(3).toString('hex');
+      const initialBoard = [
+        ['bR', 'bN', 'bB', 'bQ', 'bK', 'bB', 'bN', 'bR'],
+        ['bP', 'bP', 'bP', 'bP', 'bP', 'bP', 'bP', 'bP'],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null, null],
+        ['wP', 'wP', 'wP', 'wP', 'wP', 'wP', 'wP', 'wP'],
+        ['wR', 'wN', 'wB', 'wQ', 'wK', 'wB', 'wN', 'wR'],
+      ];
+      const now = new Date().toISOString();
+      db.prepare(`
+        INSERT INTO chess_games (id, white_id, board_json, turn, moves_count, status, created_at, updated_at)
+        VALUES (?, ?, ?, 'w', 0, 'waiting', ?, ?)
+      `).run(gameId, user.telegram_id, JSON.stringify(initialBoard), now, now);
+
+      return sendJson(res, 200, {
+        game_id: gameId,
+        share_tg_url: `https://t.me/${BOT_USERNAME}?start=chess_${gameId}`,
+        share_local_url: `${WEBAPP_URL}/?startapp=chess_${gameId}`,
+      });
+    }
+
+    const chessGameGet = pathname.match(/^\/api\/chess\/games\/([a-zA-Z0-9_-]+)$/);
+    if (method === 'GET' && chessGameGet) {
+      const gameId = chessGameGet[1];
+      const g = db
+        .prepare(`
+          SELECT g.*, w.first_name as white_name, b.first_name as black_name
+          FROM chess_games g
+          JOIN users w ON w.telegram_id = g.white_id
+          LEFT JOIN users b ON b.telegram_id = g.black_id
+          WHERE g.id = ?
+        `)
+        .get(gameId);
+      if (!g) return sendJson(res, 404, { error: 'Шахматная партия не найдена' });
+      return sendJson(res, 200, {
+        game: {
+          ...g,
+          board: JSON.parse(g.board_json),
+          last_move: g.last_move_json ? JSON.parse(g.last_move_json) : null,
+          share_tg_url: `https://t.me/${BOT_USERNAME}?start=chess_${g.id}`,
+          share_local_url: `${WEBAPP_URL}/?startapp=chess_${g.id}`,
+        },
+      });
+    }
+
+    const chessGameJoin = pathname.match(/^\/api\/chess\/games\/([a-zA-Z0-9_-]+)\/join$/);
+    if (method === 'POST' && chessGameJoin) {
+      const gameId = chessGameJoin[1];
+      const g = db.prepare('SELECT * FROM chess_games WHERE id = ?').get(gameId);
+      if (!g) return sendJson(res, 404, { error: 'Партия не найдена' });
+
+      if (g.white_id !== user.telegram_id && !g.black_id && g.status === 'waiting') {
+        const now = new Date().toISOString();
+        db.prepare(`UPDATE chess_games SET black_id = ?, status = 'active', updated_at = ? WHERE id = ?`).run(
+          user.telegram_id,
+          now,
+          gameId
+        );
+        if (bot.enabled) {
+          bot.sendMessage(
+            g.white_id,
+            `♟ <b>${user.first_name} присоединился к вашей партии в шахматы #${gameId}!</b>\nВаш ход (Белые) — заходите в LingoFox!`
+          );
+        }
+      }
+      const updated = db
+        .prepare(`
+          SELECT g.*, w.first_name as white_name, b.first_name as black_name
+          FROM chess_games g
+          JOIN users w ON w.telegram_id = g.white_id
+          LEFT JOIN users b ON b.telegram_id = g.black_id
+          WHERE g.id = ?
+        `)
+        .get(gameId);
+      return sendJson(res, 200, {
+        game: {
+          ...updated,
+          board: JSON.parse(updated.board_json),
+          last_move: updated.last_move_json ? JSON.parse(updated.last_move_json) : null,
+          share_tg_url: `https://t.me/${BOT_USERNAME}?start=chess_${updated.id}`,
+          share_local_url: `${WEBAPP_URL}/?startapp=chess_${updated.id}`,
+        },
+      });
+    }
+
+    const chessGameMove = pathname.match(/^\/api\/chess\/games\/([a-zA-Z0-9_-]+)\/move$/);
+    if (method === 'POST' && chessGameMove) {
+      const gameId = chessGameMove[1];
+      const body = await readJsonBody(req);
+      const g = db.prepare('SELECT * FROM chess_games WHERE id = ?').get(gameId);
+      if (!g) return sendJson(res, 404, { error: 'Партия не найдена' });
+      if (g.status === 'finished') return sendJson(res, 400, { error: 'Партия уже завершена' });
+
+      const expectedPlayer = g.turn === 'w' ? g.white_id : g.black_id;
+      if (expectedPlayer !== user.telegram_id) {
+        return sendJson(res, 403, { error: 'Сейчас ход другого игрока!' });
+      }
+
+      const nextBoard = body.board;
+      const lastMove = body.last_move || null;
+      const nextTurn = g.turn === 'w' ? 'b' : 'w';
+      const outcome = body.outcome || null; // 'checkmate' | 'stalemate' | 'resign'
+      const now = new Date().toISOString();
+
+      let status = g.black_id ? 'active' : 'waiting';
+      let winnerId = null;
+      let resultReason = null;
+
+      if (outcome === 'checkmate') {
+        status = 'finished';
+        winnerId = user.telegram_id;
+        resultReason = 'Мат';
+      } else if (outcome === 'stalemate') {
+        status = 'finished';
+        resultReason = 'Пат (Ничья)';
+      } else if (outcome === 'resign') {
+        status = 'finished';
+        winnerId = g.white_id === user.telegram_id ? g.black_id : g.white_id;
+        resultReason = 'Сдача';
+      }
+
+      db.prepare(`
+        UPDATE chess_games
+        SET board_json = ?, turn = ?, moves_count = moves_count + 1, last_move_json = ?,
+            status = ?, winner_id = ?, result_reason = ?, updated_at = ?
+        WHERE id = ?
+      `).run(JSON.stringify(nextBoard), nextTurn, JSON.stringify(lastMove), status, winnerId, resultReason, now, gameId);
+
+      if (status === 'finished' && winnerId) {
+        db.prepare('UPDATE users SET chess_wins = COALESCE(chess_wins, 0) + 1 WHERE telegram_id = ?').run(winnerId);
+        updateStreakAndRewards(winnerId, 100, 60);
+      }
+
+      const updated = db
+        .prepare(`
+          SELECT g.*, w.first_name as white_name, b.first_name as black_name
+          FROM chess_games g
+          JOIN users w ON w.telegram_id = g.white_id
+          LEFT JOIN users b ON b.telegram_id = g.black_id
+          WHERE g.id = ?
+        `)
+        .get(gameId);
+
+      return sendJson(res, 200, {
+        game: {
+          ...updated,
+          board: JSON.parse(updated.board_json),
+          last_move: updated.last_move_json ? JSON.parse(updated.last_move_json) : null,
+        },
+        user: getOrCreateUser({ id: user.telegram_id }),
+      });
+    }
+
     // 8. Режим «Дуэли с друзьями»
     if (method === 'GET' && pathname === '/api/duels') {
       const duels = db

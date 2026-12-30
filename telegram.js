@@ -556,6 +556,22 @@ class TelegramBotClient {
         return;
       }
 
+      if (startArg.startsWith('chess_')) {
+        const chessId = startArg.replace('chess_', '').trim();
+        const chessUrl = `${this.webappUrl}/?startapp=chess_${chessId}`;
+        await this.sendLocalPhoto(
+          msg.chat.id,
+          path.join('photos', 'hero-study.jpg'),
+          `♟ <b>Вас пригласили сыграть в Шахматы #${chessId} в LingoFox!</b>\n\nВы играете чёрными фигурами. Нажмите кнопку ниже, чтобы открыть доску и сделать первый ход!`,
+          {
+            reply_markup: {
+              inline_keyboard: [[{ text: 'Открыть шахматную партию', web_app: { url: chessUrl } }]],
+            },
+          }
+        );
+        return;
+      }
+
       if (startArg.startsWith('duel_')) {
         const duelId = startArg.replace('duel_', '');
         const duelUrl = `${this.webappUrl}/?startapp=duel_${duelId}`;

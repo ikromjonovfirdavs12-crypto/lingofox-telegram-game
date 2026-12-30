@@ -299,6 +299,100 @@ body {
   border: 3px solid #334155;
   box-shadow: 0 10px 26px rgba(15, 23, 42, 0.18);
   user-select: none;
+  position: relative;
+}
+
+.chess-flying-piece {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(24px, 7.2vw, 34px);
+  line-height: 1;
+  pointer-events: none;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.chess-flying-piece.white {
+  color: #ffffff;
+  text-shadow: 0 4px 10px rgba(15, 23, 42, 0.55), 0 0 3px #0f172a;
+}
+
+.chess-flying-piece.black {
+  color: #111827;
+  text-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+.chess-hub-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 10px 14px 4px;
+  background: var(--surface);
+  border-bottom: 2px solid var(--border);
+}
+
+.chess-tab-btn {
+  border: 2px solid transparent;
+  background: var(--surface-alt);
+  border-radius: 13px;
+  padding: 9px 6px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.chess-tab-btn.active {
+  background: var(--green-soft);
+  border-color: var(--green);
+  color: var(--green-deep);
+}
+
+.chess-lvl-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #58cc02, #3fa000);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.chess-bot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.chess-bot-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.chess-bot-avatar {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid var(--green);
+  flex-shrink: 0;
+}
+
+.elo-pill {
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 999px;
 }
 
 .chess-sq {
