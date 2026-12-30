@@ -242,7 +242,7 @@ class TelegramBotClient {
         ],
       });
 
-      await this.setBotProfilePhoto('bot-mascot-vector.jpg');
+      await this.setBotProfilePhoto('mascot-default.jpg');
 
       if (this.webappUrl.startsWith('https://')) {
         await this.apiCall('setChatMenuButton', {
@@ -303,10 +303,10 @@ class TelegramBotClient {
 
   _getSkinPhotoPath(skinId) {
     const map = {
-      default: 'bot-mascot-vector.jpg',
-      astronaut: path.join('photos', 'skin-astronaut.jpg'),
-      wizard: path.join('photos', 'skin-wizard.jpg'),
-      cyber: path.join('photos', 'skin-cyber.jpg'),
+      default: 'mascot-default.jpg',
+      astronaut: 'mascot-astronaut.jpg',
+      wizard: 'mascot-wizard.jpg',
+      cyber: 'mascot-cyber.jpg',
     };
     return map[skinId] || map.default;
   }

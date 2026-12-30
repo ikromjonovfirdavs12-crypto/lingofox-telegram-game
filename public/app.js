@@ -8,10 +8,10 @@ const DIFFICULTY_META = {
 };
 
 const SKIN_PHOTO_MAP = {
-  default: '/assets/mascot-default.svg',
-  astronaut: '/assets/mascot-astronaut.svg',
-  wizard: '/assets/mascot-wizard.svg',
-  cyber: '/assets/mascot-cyber.svg',
+  default: '/assets/mascot-default.jpg',
+  astronaut: '/assets/mascot-astronaut.jpg',
+  wizard: '/assets/mascot-wizard.jpg',
+  cyber: '/assets/mascot-cyber.jpg',
 };
 
 const state = {
