@@ -92,11 +92,11 @@ function getAudioCtx() {
   return sharedAudioCtx;
 }
 
-/* Живая спокойная фортепианная музыка (реальная аудиозапись MP3, мягкий fade-in) */
+/* Живая спокойная фортепианная музыка (реальная аудиозапись MP3, мгновенное выключение без сбоев) */
 const MusicEngine = {
   audio: null,
   fadeTimer: null,
-  targetVolume: 0.28,
+  targetVolume: 0.25,
 
   _ensureAudio() {
     if (!this.audio) {
@@ -109,22 +109,35 @@ const MusicEngine = {
   },
 
   start() {
-    if (!state.musicOn || document.hidden) return;
+    if (!state.musicOn || document.hidden) {
+      this.stop();
+      return;
+    }
     const el = this._ensureAudio();
+    el.muted = false;
     if (!el.paused) return;
     el.volume = 0.02;
     const playPromise = el.play();
     if (playPromise && typeof playPromise.then === 'function') {
       playPromise
         .then(() => {
+          // Если пользователь успел выключить музыку пока промис запускался — немедленно стоп!
+          if (!state.musicOn || document.hidden) {
+            this.stop();
+            return;
+          }
           if (this.fadeTimer) clearInterval(this.fadeTimer);
           this.fadeTimer = setInterval(() => {
-            if (!state.musicOn || el.paused) {
+            if (!state.musicOn || el.paused || el.muted) {
               clearInterval(this.fadeTimer);
+              this.fadeTimer = null;
               return;
             }
             el.volume = Math.min(this.targetVolume, +(el.volume + 0.03).toFixed(3));
-            if (el.volume >= this.targetVolume) clearInterval(this.fadeTimer);
+            if (el.volume >= this.targetVolume) {
+              clearInterval(this.fadeTimer);
+              this.fadeTimer = null;
+            }
           }, 80);
         })
         .catch(() => {
@@ -138,7 +151,9 @@ const MusicEngine = {
       clearInterval(this.fadeTimer);
       this.fadeTimer = null;
     }
-    if (this.audio && !this.audio.paused) {
+    if (this.audio) {
+      this.audio.muted = true;
+      this.audio.volume = 0;
       this.audio.pause();
     }
   },
@@ -876,6 +891,35 @@ function renderShopTab() {
 
     ${giftsListHtml}
 
+    <div class="card">
+      <h3 style="margin:0 0 10px;font-size:16px;font-weight:900">Звук и музыка</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <button id="profileMusicToggleBtn" class="btn ${state.musicOn ? 'btn-green' : 'btn-outline'} btn-sm">
+          <img src="${state.musicOn ? '/assets/icon-music-on.svg' : '/assets/icon-music-off.svg'}" class="btn-icon" alt="" />
+          Музыка: ${state.musicOn ? 'ВКЛ' : 'ВЫКЛ'}
+        </button>
+        <button id="profileSoundToggleBtn" class="btn ${state.soundOn ? 'btn-blue' : 'btn-outline'} btn-sm">
+          <img src="${state.soundOn ? '/assets/icon-sound-on.svg' : '/assets/icon-sound-off.svg'}" class="btn-icon" alt="" />
+          Звуки: ${state.soundOn ? 'ВКЛ' : 'ВЫКЛ'}
+        </button>
+      </div>
+    </div>
+
+    ${
+      state.config.is_owner
+        ? `<div class="card" style="background:linear-gradient(135deg,#fffbeb,#fef3c7);border-color:#f59e0b">
+             <h3 style="margin:0 0 6px;font-size:16px;font-weight:900">Личный PRO-код владельца</h3>
+             <p style="margin:0 0 10px;font-size:12.5px;font-weight:700;color:#78350f">
+               Этот блок виден только вам. Введите ваш секретный PRO-код для мгновенной активации PRO:
+             </p>
+             <div style="display:flex;gap:8px">
+               <input type="text" id="ownerProCodeInput" class="select-input" placeholder="Введите ваш PRO-код" />
+               <button id="redeemOwnerProBtn" class="btn btn-stars btn-sm" style="width:auto;white-space:nowrap">Активировать</button>
+             </div>
+           </div>`
+        : ''
+    }
+
     <div class="referral-card">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
         <img src="/assets/icon-crown.svg" style="width:46px;height:46px;flex-shrink:0" alt="" />
@@ -1018,6 +1062,35 @@ function renderProfileTab() {
       <div class="stat-box"><img src="/assets/icon-duel.svg" alt="" /><div><div class="num">${u.duels_won}</div><div class="lbl">Побед в дуэлях</div></div></div>
     </div>
 
+    <div class="card">
+      <h3 style="margin:0 0 10px;font-size:16px;font-weight:900">Звук и музыка</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <button id="profileMusicToggleBtn" class="btn ${state.musicOn ? 'btn-green' : 'btn-outline'} btn-sm">
+          <img src="${state.musicOn ? '/assets/icon-music-on.svg' : '/assets/icon-music-off.svg'}" class="btn-icon" alt="" />
+          Музыка: ${state.musicOn ? 'ВКЛ' : 'ВЫКЛ'}
+        </button>
+        <button id="profileSoundToggleBtn" class="btn ${state.soundOn ? 'btn-blue' : 'btn-outline'} btn-sm">
+          <img src="${state.soundOn ? '/assets/icon-sound-on.svg' : '/assets/icon-sound-off.svg'}" class="btn-icon" alt="" />
+          Звуки: ${state.soundOn ? 'ВКЛ' : 'ВЫКЛ'}
+        </button>
+      </div>
+    </div>
+
+    ${
+      state.config.is_owner
+        ? `<div class="card" style="background:linear-gradient(135deg,#fffbeb,#fef3c7);border-color:#f59e0b">
+             <h3 style="margin:0 0 6px;font-size:16px;font-weight:900">Личный PRO-код владельца</h3>
+             <p style="margin:0 0 10px;font-size:12.5px;font-weight:700;color:#78350f">
+               Этот блок виден только вам. Введите ваш секретный PRO-код для мгновенной активации PRO:
+             </p>
+             <div style="display:flex;gap:8px">
+               <input type="text" id="ownerProCodeInput" class="select-input" placeholder="Введите ваш PRO-код" />
+               <button id="redeemOwnerProBtn" class="btn btn-stars btn-sm" style="width:auto;white-space:nowrap">Активировать</button>
+             </div>
+           </div>`
+        : ''
+    }
+
     <div class="referral-card">
       <h3 style="margin:0 0 5px;font-size:16px;font-weight:900">Пригласи друга — оба получите PRO на неделю!</h3>
       <p style="margin:0 0 10px;font-size:12.5px;font-weight:700;color:#1e3a8a">
@@ -1063,6 +1136,40 @@ function renderProfileTab() {
       ${purchasesHtml}
     </div>
   `;
+
+  document.getElementById('profileMusicToggleBtn').addEventListener('click', () => {
+    toggleMusic();
+    renderProfileTab();
+  });
+  document.getElementById('profileSoundToggleBtn').addEventListener('click', () => {
+    toggleSound();
+    renderProfileTab();
+  });
+
+  const redeemBtn = document.getElementById('redeemOwnerProBtn');
+  if (redeemBtn) {
+    redeemBtn.addEventListener('click', async () => {
+      const code = (document.getElementById('ownerProCodeInput').value || '').trim();
+      if (!code) {
+        showToast('Введите ваш личный PRO-код', 'error');
+        return;
+      }
+      try {
+        const res = await apiFetch('/api/profile/redeem-owner-code', {
+          method: 'POST',
+          body: JSON.stringify({ code }),
+        });
+        state.user = res.user;
+        SoundFX.play('stars');
+        launchConfetti();
+        showToast(`Личный PRO активирован на ${res.days} дней!`, 'success');
+        await loadAllData();
+      } catch (err) {
+        SoundFX.play('wrong');
+        showToast(err.message, 'error');
+      }
+    });
+  }
 
   document.getElementById('shareReferralProfileBtn').addEventListener('click', shareReferralLink);
 
@@ -2229,18 +2336,94 @@ function closeModal() {
   document.getElementById('modalBackdrop').classList.add('hidden');
 }
 
+function toggleMusic() {
+  state.musicOn = !state.musicOn;
+  localStorage.setItem('lingofox_music', state.musicOn ? 'on' : 'off');
+  updateHud();
+  if (state.musicOn) {
+    MusicEngine.start();
+    showToast('Спокойная музыка включена', 'info');
+  } else {
+    MusicEngine.stop();
+    showToast('Музыка выключена', 'info');
+  }
+}
+
+function toggleSound() {
+  state.soundOn = !state.soundOn;
+  localStorage.setItem('lingofox_sound', state.soundOn ? 'on' : 'off');
+  updateHud();
+  if (state.soundOn) SoundFX.play('click');
+  showToast(state.soundOn ? 'Игровые звуки включены' : 'Игровые звуки выключены', 'info');
+}
+
+function exitMiniAppCleanly() {
+  MusicEngine.stop();
+  if (state.blitzInterval) clearInterval(state.blitzInterval);
+  if (tg && typeof tg.close === 'function') {
+    tg.close();
+  } else {
+    showToast('В Telegram эта кнопка закрывает игру и возвращает в чат бота', 'info');
+  }
+}
+
+function syncTelegramBackButton() {
+  if (!tg || !tg.BackButton) return;
+  const overlayOpen = !document.getElementById('gameOverlay').classList.contains('hidden');
+  const modalOpen = !document.getElementById('modalBackdrop').classList.contains('hidden');
+  if (overlayOpen || modalOpen) {
+    tg.BackButton.show();
+  } else {
+    tg.BackButton.hide();
+  }
+}
+
 /* ==================== BOOTSTRAP ==================== */
 async function init() {
   if (tg) {
     tg.ready();
     tg.expand();
+    if (typeof tg.disableClosingConfirmation === 'function') {
+      tg.disableClosingConfirmation();
+    }
+    if (tg.BackButton) {
+      tg.BackButton.onClick(() => {
+        const modal = document.getElementById('modalBackdrop');
+        if (!modal.classList.contains('hidden')) {
+          closeModal();
+          return;
+        }
+        const overlay = document.getElementById('gameOverlay');
+        if (!overlay.classList.contains('hidden')) {
+          if (state.blitzInterval) clearInterval(state.blitzInterval);
+          overlay.classList.add('hidden');
+          loadAllData();
+          return;
+        }
+        exitMiniAppCleanly();
+      });
+    }
+    if (typeof tg.onEvent === 'function') {
+      tg.onEvent('deactivated', () => MusicEngine.stop());
+    }
   }
 
-  // Первый клик пользователя разблокирует аудиоконтекст и мягко включает спокойную фоновую музыку
-  const unlockAudioOnce = () => {
+  // Автоматически показываем системную кнопку «Назад» Telegram, когда открыт урок/шахматы/окно
+  const overlayEl = document.getElementById('gameOverlay');
+  const modalEl = document.getElementById('modalBackdrop');
+  const obs = new MutationObserver(syncTelegramBackButton);
+  obs.observe(overlayEl, { attributes: true, attributeFilter: ['class'] });
+  obs.observe(modalEl, { attributes: true, attributeFilter: ['class'] });
+  syncTelegramBackButton();
+
+  // Первый клик пользователя разблокирует аудиоконтекст (игнорируем клик по самой кнопке выключения музыки!)
+  const unlockAudioOnce = (ev) => {
+    window.removeEventListener('pointerdown', unlockAudioOnce);
+    if (ev && ev.target && ev.target.closest && ev.target.closest('#musicToggleBtn, #profileMusicToggleBtn, #exitMiniAppBtn')) {
+      return;
+    }
     getAudioCtx();
     if (state.musicOn) MusicEngine.start();
-    window.removeEventListener('pointerdown', unlockAudioOnce);
   };
   window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
 
@@ -2248,6 +2431,8 @@ async function init() {
     if (document.hidden) MusicEngine.stop();
     else if (state.musicOn) MusicEngine.start();
   });
+  window.addEventListener('pagehide', () => MusicEngine.stop());
+  window.addEventListener('beforeunload', () => MusicEngine.stop());
 
   document.querySelectorAll('.nav-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -2269,26 +2454,9 @@ async function init() {
     await loadAllData();
   });
 
-  document.getElementById('soundToggleBtn').addEventListener('click', () => {
-    state.soundOn = !state.soundOn;
-    localStorage.setItem('lingofox_sound', state.soundOn ? 'on' : 'off');
-    updateHud();
-    if (state.soundOn) SoundFX.play('click');
-    showToast(state.soundOn ? 'Игровые звуки включены' : 'Игровые звуки выключены', 'info');
-  });
-
-  document.getElementById('musicToggleBtn').addEventListener('click', () => {
-    state.musicOn = !state.musicOn;
-    localStorage.setItem('lingofox_music', state.musicOn ? 'on' : 'off');
-    updateHud();
-    if (state.musicOn) {
-      MusicEngine.start();
-      showToast('Спокойная музыка включена', 'info');
-    } else {
-      MusicEngine.stop();
-      showToast('Фоновая музыка выключена', 'info');
-    }
-  });
+  document.getElementById('soundToggleBtn').addEventListener('click', toggleSound);
+  document.getElementById('musicToggleBtn').addEventListener('click', toggleMusic);
+  document.getElementById('exitMiniAppBtn').addEventListener('click', exitMiniAppCleanly);
 
   await loadAllData();
   startHeartRegenTicker();

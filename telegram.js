@@ -328,6 +328,31 @@ class TelegramBotClient {
     const msg = upd.message;
     if (!msg) return;
 
+    // Личная команда владельца /pro — мгновенная активация PRO ТОЛЬКО для Firdavs (ADMIN_IDS)
+    if (msg.text && msg.text.startsWith('/pro')) {
+      if (!this.isAdmin(msg.from.id)) {
+        await this.sendMessage(msg.chat.id, 'Эта команда доступна только владельцу бота.');
+        return;
+      }
+      getOrCreateUser({
+        id: msg.from.id,
+        username: msg.from.username,
+        first_name: msg.from.first_name,
+      });
+      grantPurchaseItem(msg.from.id, 'pro_365d', 'OWNER_CODE', 0, `owner_cmd_${Date.now()}`);
+      const u = getOrCreateUser({ id: msg.from.id });
+      await this.sendMessage(
+        msg.chat.id,
+        `👑 <b>Личный PRO активирован для вас!</b>\n\nАктивен до: <b>${new Date(u.pro_until).toLocaleDateString('ru-RU')}</b>\n• Жизни не тратятся\n• +25% к XP\n• Открыты все скины Линго`,
+        {
+          reply_markup: {
+            inline_keyboard: [[{ text: 'Открыть LingoFox PRO', web_app: { url: this.webappUrl } }]],
+          },
+        }
+      );
+      return;
+    }
+
     // Админ-команда /stats — статистика реальных игроков (видна только владельцу бота)
     if (msg.text && msg.text.startsWith('/stats')) {
       if (!this.isAdmin(msg.from.id)) {

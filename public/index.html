@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="/styles.css?v=6" />
+  <link rel="stylesheet" href="/styles.css?v=8" />
 </head>
 <body>
   <canvas id="confettiCanvas" class="confetti-canvas"></canvas>
@@ -43,11 +43,14 @@
         <span id="hudHearts" class="hud-val hearts">5</span>
       </div>
       <div class="hud-audio">
-        <button id="musicToggleBtn" class="sound-btn" title="Спокойная фоновая музыка">
+        <button id="musicToggleBtn" class="sound-btn" title="Включить / выключить музыку">
           <img id="musicToggleIcon" src="/assets/icon-music-on.svg" alt="Музыка" />
         </button>
-        <button id="soundToggleBtn" class="sound-btn" title="Игровые звуки">
+        <button id="soundToggleBtn" class="sound-btn" title="Включить / выключить звуки">
           <img id="soundToggleIcon" src="/assets/icon-sound-on.svg" alt="Звук" />
+        </button>
+        <button id="exitMiniAppBtn" class="sound-btn exit-app-btn" title="Закрыть игру и вернуться в чат Telegram">
+          ✕
         </button>
       </div>
     </header>
@@ -94,7 +97,7 @@
   <!-- Всплывающие уведомления -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script src="/chess.js?v=7"></script>
-  <script src="/app.js?v=7"></script>
+  <script src="/chess.js?v=8"></script>
+  <script src="/app.js?v=8"></script>
 </body>
 </html>

@@ -57,6 +57,7 @@ const ADMIN_IDS = (process.env.ADMIN_IDS || '6314842175')
   .split(',')
   .map((s) => Number(s.trim()))
   .filter(Boolean);
+const OWNER_PRO_CODE = (process.env.OWNER_PRO_CODE || 'FIRDAVS-PRO-2026').trim().toUpperCase();
 
 const bot = new TelegramBotClient({
   token: BOT_TOKEN,
@@ -170,7 +171,26 @@ async function handleApi(req, res, urlObj) {
           bot_username: BOT_USERNAME,
           webapp_url: WEBAPP_URL,
           referral_url: `https://t.me/${BOT_USERNAME}?start=ref_${user.telegram_id}`,
+          is_owner: ADMIN_IDS.includes(Number(user.telegram_id)),
         },
+      });
+    }
+
+    // Персональный секретный PRO-код — работает СТРОГО только для владельца (ADMIN_IDS)
+    if (method === 'POST' && pathname === '/api/profile/redeem-owner-code') {
+      if (!ADMIN_IDS.includes(Number(user.telegram_id))) {
+        return sendJson(res, 403, { error: 'Этот персональный код недоступен для вашего аккаунта' });
+      }
+      const body = await readJsonBody(req);
+      const code = String(body.code || '').trim().toUpperCase();
+      if (!code || code !== OWNER_PRO_CODE) {
+        return sendJson(res, 400, { error: 'Неверный PRO-код' });
+      }
+      const resPro = grantPurchaseItem(user.telegram_id, 'pro_365d', 'OWNER_CODE', 0, `owner_pro_${Date.now()}`);
+      return sendJson(res, 200, {
+        ok: true,
+        days: resPro.item.days || 365,
+        user: getOrCreateUser({ id: user.telegram_id }),
       });
     }
 
