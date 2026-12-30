@@ -328,6 +328,54 @@ class TelegramBotClient {
     const msg = upd.message;
     if (!msg) return;
 
+    // Секретный промокод /туки туки — работает для ВСЕХ игроков (1 раз на аккаунт = +30 дней PRO!)
+    if (msg.text) {
+      const normalizedText = msg.text.trim().toLowerCase().replace(/\s+/g, ' ');
+      if (
+        normalizedText === '/туки туки' ||
+        normalizedText === '/туки туку' ||
+        normalizedText === 'туки туки' ||
+        normalizedText === 'туки туку'
+      ) {
+        getOrCreateUser({
+          id: msg.from.id,
+          username: msg.from.username,
+          first_name: msg.from.first_name,
+        });
+        const promoChargeId = `promo_tuki_${msg.from.id}`;
+        const res = grantPurchaseItem(msg.from.id, 'pro_30d', 'PROMO', 0, promoChargeId);
+        const u = getOrCreateUser({ id: msg.from.id });
+
+        if (res.alreadyProcessed) {
+          await this.sendMessage(
+            msg.chat.id,
+            `ℹ️ Вы уже активировали секретный код <b>/туки туки</b> ранее! Ваша подписка PRO активна до <b>${
+              u.pro_until ? new Date(u.pro_until).toLocaleDateString('ru-RU') : '—'
+            }</b>.`,
+            {
+              reply_markup: {
+                inline_keyboard: [[{ text: 'Открыть LingoFox', web_app: { url: this.webappUrl } }]],
+              },
+            }
+          );
+        } else {
+          await this.sendLocalPhoto(
+            msg.chat.id,
+            path.join('photos', 'hero-study.jpg'),
+            `🎉 <b>Секретный код /туки туки сработал!</b>\n\n` +
+              `Вам активирована подписка <b>LingoFox PRO на 30 дней</b> (до <b>${new Date(u.pro_until).toLocaleDateString('ru-RU')}</b>)!\n` +
+              `• Жизни не тратятся\n• +25% к XP\n• Открыты все скины Линго`,
+            {
+              reply_markup: {
+                inline_keyboard: [[{ text: 'Открыть LingoFox PRO', web_app: { url: this.webappUrl } }]],
+              },
+            }
+          );
+        }
+        return;
+      }
+    }
+
     // Личная команда владельца /pro — мгновенная активация PRO ТОЛЬКО для Firdavs (ADMIN_IDS)
     if (msg.text && msg.text.startsWith('/pro')) {
       if (!this.isAdmin(msg.from.id)) {

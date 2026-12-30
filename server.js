@@ -176,20 +176,22 @@ async function handleApi(req, res, urlObj) {
       });
     }
 
-    // Персональный секретный PRO-код — работает СТРОГО только для владельца (ADMIN_IDS)
+    // Промокод PRO (работает для всех игроков 1 раз на аккаунт: /туки туки или туки туку -> +30 дней PRO)
     if (method === 'POST' && pathname === '/api/profile/redeem-owner-code') {
-      if (!ADMIN_IDS.includes(Number(user.telegram_id))) {
-        return sendJson(res, 403, { error: 'Этот персональный код недоступен для вашего аккаунта' });
-      }
       const body = await readJsonBody(req);
-      const code = String(body.code || '').trim().toUpperCase();
-      if (!code || code !== OWNER_PRO_CODE) {
-        return sendJson(res, 400, { error: 'Неверный PRO-код' });
+      const raw = String(body.code || '').trim().toLowerCase().replace(/^\/+/, '').replace(/\s+/g, ' ');
+      const validCodes = new Set(['туки туки', 'туки туку', OWNER_PRO_CODE.toLowerCase().replace(/^\/+/, '')]);
+      if (!raw || !validCodes.has(raw)) {
+        return sendJson(res, 400, { error: 'Неверный промокод' });
       }
-      const resPro = grantPurchaseItem(user.telegram_id, 'pro_365d', 'OWNER_CODE', 0, `owner_pro_${Date.now()}`);
+      const promoChargeId = `promo_tuki_${user.telegram_id}`;
+      const resPro = grantPurchaseItem(user.telegram_id, 'pro_30d', 'PROMO', 0, promoChargeId);
+      if (resPro.alreadyProcessed) {
+        return sendJson(res, 400, { error: 'Вы уже активировали этот промокод ранее!' });
+      }
       return sendJson(res, 200, {
         ok: true,
-        days: resPro.item.days || 365,
+        days: resPro.item.days || 30,
         user: getOrCreateUser({ id: user.telegram_id }),
       });
     }

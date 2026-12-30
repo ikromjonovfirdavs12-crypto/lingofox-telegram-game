@@ -905,20 +905,16 @@ function renderShopTab() {
       </div>
     </div>
 
-    ${
-      state.config.is_owner
-        ? `<div class="card" style="background:linear-gradient(135deg,#fffbeb,#fef3c7);border-color:#f59e0b">
-             <h3 style="margin:0 0 6px;font-size:16px;font-weight:900">Личный PRO-код владельца</h3>
-             <p style="margin:0 0 10px;font-size:12.5px;font-weight:700;color:#78350f">
-               Этот блок виден только вам. Введите ваш секретный PRO-код для мгновенной активации PRO:
-             </p>
-             <div style="display:flex;gap:8px">
-               <input type="text" id="ownerProCodeInput" class="select-input" placeholder="Введите ваш PRO-код" />
-               <button id="redeemOwnerProBtn" class="btn btn-stars btn-sm" style="width:auto;white-space:nowrap">Активировать</button>
-             </div>
-           </div>`
-        : ''
-    }
+    <div class="card" style="background:linear-gradient(135deg,#fffbeb,#fef3c7);border-color:#f59e0b">
+      <h3 style="margin:0 0 6px;font-size:16px;font-weight:900">Активировать промокод PRO</h3>
+      <p style="margin:0 0 10px;font-size:12.5px;font-weight:700;color:#78350f">
+        Есть секретный промокод? Введите его ниже (или отправьте прямо в чат боту):
+      </p>
+      <div style="display:flex;gap:8px">
+        <input type="text" id="ownerProCodeInput" class="select-input" placeholder="Введите промокод" />
+        <button id="redeemOwnerProBtn" class="btn btn-stars btn-sm" style="width:auto;white-space:nowrap">Активировать</button>
+      </div>
+    </div>
 
     <div class="referral-card">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
@@ -1076,20 +1072,16 @@ function renderProfileTab() {
       </div>
     </div>
 
-    ${
-      state.config.is_owner
-        ? `<div class="card" style="background:linear-gradient(135deg,#fffbeb,#fef3c7);border-color:#f59e0b">
-             <h3 style="margin:0 0 6px;font-size:16px;font-weight:900">Личный PRO-код владельца</h3>
-             <p style="margin:0 0 10px;font-size:12.5px;font-weight:700;color:#78350f">
-               Этот блок виден только вам. Введите ваш секретный PRO-код для мгновенной активации PRO:
-             </p>
-             <div style="display:flex;gap:8px">
-               <input type="text" id="ownerProCodeInput" class="select-input" placeholder="Введите ваш PRO-код" />
-               <button id="redeemOwnerProBtn" class="btn btn-stars btn-sm" style="width:auto;white-space:nowrap">Активировать</button>
-             </div>
-           </div>`
-        : ''
-    }
+    <div class="card" style="background:linear-gradient(135deg,#fffbeb,#fef3c7);border-color:#f59e0b">
+      <h3 style="margin:0 0 6px;font-size:16px;font-weight:900">Активировать промокод PRO</h3>
+      <p style="margin:0 0 10px;font-size:12.5px;font-weight:700;color:#78350f">
+        Есть секретный промокод? Введите его ниже (или отправьте прямо в чат боту):
+      </p>
+      <div style="display:flex;gap:8px">
+        <input type="text" id="ownerProCodeInput" class="select-input" placeholder="Введите промокод" />
+        <button id="redeemOwnerProBtn" class="btn btn-stars btn-sm" style="width:auto;white-space:nowrap">Активировать</button>
+      </div>
+    </div>
 
     <div class="referral-card">
       <h3 style="margin:0 0 5px;font-size:16px;font-weight:900">Пригласи друга — оба получите PRO на неделю!</h3>
