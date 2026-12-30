@@ -1,5 +1,18 @@
-/* LingoFox — Duolingo-style Telegram Mini App Frontend (3D Art + Real Vector Icons) */
+/* LingoFox — Duolingo-style Telegram Mini App (Real Photos + 3 Difficulty Levels + Calm Music + Rich SFX) */
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+
+const DIFFICULTY_META = {
+  beginner: { label: 'Новичок', cefr: 'A1–A2', levelNum: 1 },
+  intermediate: { label: 'Средний', cefr: 'B1–B2', levelNum: 2 },
+  pro: { label: 'Профи', cefr: 'C1', levelNum: 3 },
+};
+
+const SKIN_PHOTO_MAP = {
+  default: '/assets/photos/fox-avatar.jpg',
+  astronaut: '/assets/photos/skin-astronaut.jpg',
+  wizard: '/assets/photos/skin-wizard.jpg',
+  cyber: '/assets/photos/skin-cyber.jpg',
+};
 
 const state = {
   user: null,
@@ -10,13 +23,15 @@ const state = {
   myRank: 1,
   duels: [],
   activeTab: 'learn',
+  selectedDifficulty: 'beginner',
   demoUserId: Number(localStorage.getItem('lingofox_demo_uid') || '100001'),
   soundOn: localStorage.getItem('lingofox_sound') !== 'off',
+  musicOn: localStorage.getItem('lingofox_music') !== 'off',
   heartTimerInterval: null,
   blitzInterval: null,
 };
 
-/* Праздничное конфетти при победе или покупке */
+/* Праздничное конфетти */
 function launchConfetti() {
   const canvas = document.getElementById('confettiCanvas');
   if (!canvas) return;
@@ -61,48 +76,186 @@ function launchConfetti() {
   requestAnimationFrame(tick);
 }
 
-/* Синтезатор игровых звуков */
+/* ==================== AUDIO ENGINE: CALM AMBIENT MUSIC + 9 DISTINCT SFX ==================== */
+let sharedAudioCtx = null;
+
+function getAudioCtx() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+  if (sharedAudioCtx.state === 'suspended') {
+    sharedAudioCtx.resume().catch(() => {});
+  }
+  return sharedAudioCtx;
+}
+
+const MusicEngine = {
+  timer: null,
+  step: 0,
+  masterGain: null,
+  // Спокойная тёплая аккордовая прогрессия (Cmaj9 -> Am9 -> Fmaj7 -> G6)
+  chords: [
+    [261.63, 329.63, 392.0, 493.88, 587.33],
+    [220.0, 261.63, 329.63, 392.0, 493.88],
+    [174.61, 220.0, 261.63, 329.63, 392.0],
+    [196.0, 246.94, 293.66, 329.63, 440.0],
+  ],
+  melodyPool: [523.25, 587.33, 659.25, 783.99, 880.0],
+
+  start() {
+    if (!state.musicOn || this.timer) return;
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+
+    if (!this.masterGain) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 950;
+
+      this.masterGain = ctx.createGain();
+      this.masterGain.gain.value = 0.045;
+      this.masterGain.connect(filter);
+      filter.connect(ctx.destination);
+    }
+
+    const playChordBar = () => {
+      if (!state.musicOn || document.hidden) return;
+      const c = getAudioCtx();
+      if (!c || c.state !== 'running') return;
+      const now = c.currentTime;
+      const chord = this.chords[this.step % this.chords.length];
+      this.step += 1;
+
+      // Тёплый мягкий пад-аккорд (как спокойное электропиано Rhodes)
+      chord.forEach((freq, idx) => {
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(freq * 0.5, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.18 / chord.length, now + 0.65);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 3.7);
+        osc.connect(g);
+        g.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 3.8);
+      });
+
+      // Лёгкая спокойная мелодическая капля на 2-й и 3-й доле
+      [1.1, 2.3].forEach((offset) => {
+        if (Math.random() > 0.72) return;
+        const note = this.melodyPool[Math.floor(Math.random() * this.melodyPool.length)];
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(note, now + offset);
+        g.gain.setValueAtTime(0.0001, now + offset);
+        g.gain.linearRampToValueAtTime(0.09, now + offset + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + offset + 1.4);
+        osc.connect(g);
+        g.connect(this.masterGain);
+        osc.start(now + offset);
+        osc.stop(now + offset + 1.5);
+      });
+    };
+
+    playChordBar();
+    this.timer = setInterval(playChordBar, 3800);
+  },
+
+  stop() {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  },
+};
+
 const SoundFX = {
-  ctx: null,
-  play(type) {
+  play(type, combo = 0) {
     if (!state.soundOn) return;
+    const ctx = getAudioCtx();
+    if (!ctx) return;
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      if (!this.ctx) this.ctx = new AudioCtx();
-      const now = this.ctx.currentTime;
-      const playTone = (freq, start, dur, wave = 'sine', gainVal = 0.14) => {
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
+      const now = ctx.currentTime;
+      const tone = (freq, start, dur, wave = 'sine', vol = 0.14, endFreq = null) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
         osc.type = wave;
         osc.frequency.setValueAtTime(freq, now + start);
-        gain.gain.setValueAtTime(gainVal, now + start);
+        if (endFreq) {
+          osc.frequency.exponentialRampToValueAtTime(endFreq, now + start + dur);
+        }
+        gain.gain.setValueAtTime(0.001, now + start);
+        gain.gain.linearRampToValueAtTime(vol, now + start + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
         osc.connect(gain);
-        gain.connect(this.ctx.destination);
+        gain.connect(ctx.destination);
         osc.start(now + start);
-        osc.stop(now + start + dur);
+        osc.stop(now + start + dur + 0.02);
       };
-      if (type === 'correct') {
-        playTone(523.25, 0, 0.14, 'triangle', 0.16);
-        playTone(659.25, 0.08, 0.22, 'triangle', 0.18);
+
+      if (type === 'click') {
+        tone(560, 0, 0.055, 'sine', 0.07, 420);
+      } else if (type === 'levelSwitch') {
+        tone(392, 0, 0.12, 'triangle', 0.11, 523.25);
+        tone(659.25, 0.07, 0.16, 'sine', 0.1);
+      } else if (type === 'correct') {
+        const boost = Math.min(combo, 6) * 26;
+        tone(523.25 + boost, 0, 0.13, 'triangle', 0.15);
+        tone(659.25 + boost, 0.07, 0.22, 'triangle', 0.17);
+        if (combo >= 3) tone(783.99 + boost, 0.14, 0.22, 'sine', 0.14);
       } else if (type === 'wrong') {
-        playTone(230, 0, 0.16, 'sawtooth', 0.09);
-        playTone(175, 0.11, 0.24, 'sawtooth', 0.09);
+        tone(220, 0, 0.15, 'triangle', 0.12, 185);
+        tone(175, 0.12, 0.24, 'sawtooth', 0.07, 145);
       } else if (type === 'win') {
-        playTone(523.25, 0, 0.14, 'triangle', 0.15);
-        playTone(659.25, 0.11, 0.14, 'triangle', 0.15);
-        playTone(783.99, 0.22, 0.18, 'triangle', 0.16);
-        playTone(1046.5, 0.34, 0.35, 'triangle', 0.18);
+        tone(523.25, 0, 0.15, 'triangle', 0.15);
+        tone(659.25, 0.1, 0.15, 'triangle', 0.15);
+        tone(783.99, 0.2, 0.18, 'triangle', 0.16);
+        tone(1046.5, 0.32, 0.42, 'triangle', 0.18);
+        tone(1318.5, 0.38, 0.38, 'sine', 0.1);
       } else if (type === 'coin') {
-        playTone(880, 0, 0.09, 'sine', 0.13);
-        playTone(1318.5, 0.07, 0.18, 'sine', 0.15);
+        tone(987.77, 0, 0.08, 'sine', 0.12);
+        tone(1318.51, 0.07, 0.2, 'sine', 0.14);
+      } else if (type === 'stars') {
+        [587.33, 739.99, 880, 1174.66, 1479.98].forEach((f, i) => {
+          tone(f, i * 0.065, 0.26, 'sine', 0.12);
+        });
+      } else if (type === 'tick') {
+        tone(820, 0, 0.04, 'square', 0.04);
+      } else if (type === 'heart') {
+        tone(440, 0, 0.12, 'sine', 0.12, 554.37);
+        tone(659.25, 0.11, 0.22, 'sine', 0.13);
       }
     } catch {
       // ignore
     }
   },
 };
+
+/* Английская озвучка фраз (нормальная и медленная скорость) */
+function extractEnglishPhrase(question) {
+  const quoteMatch = (question.prompt || '').match(/«([A-Za-z0-9\s,'?!.-]+)»/);
+  if (quoteMatch && quoteMatch[1]) return quoteMatch[1].trim();
+  const engOpt = (question.options || []).find((o) => /^[A-Za-z0-9\s,'?!.-]+$/.test(o));
+  return engOpt || null;
+}
+
+function speakEnglish(text, slow = false) {
+  if (!text || !('speechSynthesis' in window)) {
+    showToast('Озвучка недоступна на этом устройстве', 'info');
+    return;
+  }
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US';
+    u.rate = slow ? 0.65 : 0.95;
+    window.speechSynthesis.speak(u);
+  } catch {
+    // ignore
+  }
+}
 
 function haptic(type = 'light') {
   try {
@@ -118,10 +271,9 @@ function haptic(type = 'light') {
 }
 
 function getMascotUrl(user) {
-  if (!user) return '/assets/mascot-default.jpg';
+  if (!user) return SKIN_PHOTO_MAP.default;
   if (user.custom_avatar_url) return user.custom_avatar_url;
-  const skin = user.active_skin_id || 'default';
-  return `/assets/mascot-${skin}.jpg`;
+  return SKIN_PHOTO_MAP[user.active_skin_id] || SKIN_PHOTO_MAP.default;
 }
 
 function escapeHtml(str) {
@@ -203,6 +355,12 @@ function updateHud() {
   if (soundIcon) {
     soundIcon.src = state.soundOn ? '/assets/icon-sound-on.svg' : '/assets/icon-sound-off.svg';
   }
+  const musicBtn = document.getElementById('musicToggleBtn');
+  const musicIcon = document.getElementById('musicToggleIcon');
+  if (musicIcon && musicBtn) {
+    musicIcon.src = state.musicOn ? '/assets/icon-music-on.svg' : '/assets/icon-music-off.svg';
+    musicBtn.classList.toggle('active', state.musicOn);
+  }
 }
 
 function startHeartRegenTicker() {
@@ -221,6 +379,7 @@ async function refreshUser() {
   const data = await apiFetch('/api/me');
   state.user = data.user;
   state.config = data.config;
+  state.selectedDifficulty = data.user.difficulty || 'beginner';
   updateHud();
 }
 
@@ -234,6 +393,7 @@ async function loadAllData() {
   ]);
   state.user = meRes.user;
   state.config = meRes.config;
+  state.selectedDifficulty = meRes.user.difficulty || 'beginner';
   state.lessons = lessonsRes.lessons;
   state.shopItems = shopRes.items;
   state.leaderboard = lbRes.leaderboard;
@@ -255,86 +415,115 @@ function renderCurrentTab() {
   else if (state.activeTab === 'profile') renderProfileTab();
 }
 
-/* ==================== TAB 1: LEARN (DUOLINGO PATH) ==================== */
+async function selectDifficulty(diff) {
+  if (state.selectedDifficulty === diff) return;
+  state.selectedDifficulty = diff;
+  SoundFX.play('levelSwitch');
+  haptic('medium');
+  renderLearnTab();
+  try {
+    const res = await apiFetch('/api/profile/difficulty', {
+      method: 'POST',
+      body: JSON.stringify({ difficulty: diff }),
+    });
+    state.user = res.user;
+    showToast(`Выбран уровень: ${DIFFICULTY_META[diff].label} (${DIFFICULTY_META[diff].cefr})`, 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+/* ==================== TAB 1: LEARN (DIFFICULTY + REAL PHOTOS) ==================== */
 function renderLearnTab() {
   const u = state.user;
+  const activeDiff = state.selectedDifficulty || 'beginner';
+  const diffMeta = DIFFICULTY_META[activeDiff] || DIFFICULTY_META.beginner;
+
+  const filteredLessons = state.lessons.filter((l) => l.level_num === diffMeta.levelNum);
   const completedCount = state.lessons.filter((l) => l.completed).length;
   const dailyGoalPct = Math.min(100, Math.round(((u.weekly_xp % 100) / 100) * 100) || (u.weekly_xp >= 100 ? 100 : 12));
 
-  const levelsMap = new Map();
-  for (const lesson of state.lessons) {
-    if (!levelsMap.has(lesson.level_num)) {
-      levelsMap.set(lesson.level_num, { title: lesson.level_title, lessons: [] });
-    }
-    levelsMap.get(lesson.level_num).lessons.push(lesson);
-  }
+  const cardsHtml = filteredLessons
+    .map((l) => {
+      const isCurrent = l.unlocked && !l.completed;
+      const cls = l.completed ? 'completed' : isCurrent ? 'current' : 'locked';
+      const cta = l.completed
+        ? `<div class="lesson-cta done"><img src="/assets/icon-check.svg" alt="Пройдено" /></div>`
+        : l.unlocked
+          ? `<div class="lesson-cta go"><img src="/assets/icon-play.svg" alt="Играть" /></div>`
+          : `<div class="lesson-cta lock"><img src="/assets/icon-lock.svg" alt="Закрыто" /></div>`;
 
-  let sectionsHtml = '';
-  for (const [lvlNum, group] of levelsMap.entries()) {
-    const cardsHtml = group.lessons
-      .map((l) => {
-        const isCurrent = l.unlocked && !l.completed;
-        const cls = l.completed ? 'completed' : isCurrent ? 'current' : 'locked';
-        const cta = l.completed
-          ? `<div class="lesson-cta done"><img src="/assets/icon-check.svg" alt="Пройдено" /></div>`
-          : l.unlocked
-            ? `<div class="lesson-cta go"><img src="/assets/icon-play.svg" alt="Играть" /></div>`
-            : `<div class="lesson-cta lock"><img src="/assets/icon-lock.svg" alt="Закрыто" /></div>`;
-
-        return `
-          <div class="lesson-card ${cls}" data-lesson-id="${l.id}" data-unlocked="${l.unlocked}">
-            ${isCurrent ? '<div class="start-float-badge">СТАРТ</div>' : ''}
-            <img src="${escapeHtml(l.cover_url)}" alt="${escapeHtml(l.title)}" class="lesson-cover" />
-            <div class="lesson-meta">
-              <h3>${escapeHtml(l.title)}</h3>
-              <p>${escapeHtml(l.subtitle)}</p>
-              <div class="lesson-tags">
-                <span class="tag-xp">+${l.xp_reward} XP</span>
-                ${l.completed ? renderStarsIcons(l.stars, 3) : '<span style="color:var(--text-muted)">5 вопросов</span>'}
-              </div>
+      return `
+        <div class="lesson-card ${cls}" data-lesson-id="${l.id}" data-unlocked="${l.unlocked}">
+          ${isCurrent ? '<div class="start-float-badge">СТАРТ</div>' : ''}
+          <img src="${escapeHtml(l.cover_url)}" alt="${escapeHtml(l.title)}" class="lesson-cover" />
+          <div class="lesson-meta">
+            <h3>${escapeHtml(l.title)}</h3>
+            <p>${escapeHtml(l.subtitle)}</p>
+            <div class="lesson-tags">
+              <span class="tag-xp">+${l.xp_reward} XP</span>
+              ${l.completed ? renderStarsIcons(l.stars, 3) : '<span style="color:var(--text-muted)">5 вопросов</span>'}
             </div>
-            ${cta}
           </div>
-        `;
-      })
-      .join('');
-
-    sectionsHtml += `
-      <section class="level-section">
-        <div class="level-header lvl-${lvlNum}">
-          <span>${escapeHtml(group.title)}</span>
-          <span class="level-pill">${group.lessons.filter((x) => x.completed).length} / ${group.lessons.length}</span>
+          ${cta}
         </div>
-        <div class="path-nodes">${cardsHtml}</div>
-      </section>
-    `;
-  }
+      `;
+    })
+    .join('');
 
   const main = document.getElementById('mainContent');
   main.innerHTML = `
     <div class="hero-banner">
-      <img src="/assets/bot-welcome.jpg" alt="LingoFox" class="hero-cover-img" />
+      <img src="/assets/photos/bot-banner.jpg" alt="LingoFox" class="hero-cover-img" />
       <div class="hero-overlay-body">
         <img src="${escapeHtml(getMascotUrl(u))}" alt="Линго" class="hero-mascot" />
         <div class="hero-info">
           <h2>Привет, ${escapeHtml(u.first_name)}!${u.is_pro ? '<span class="pro-pill">PRO</span>' : ''}</h2>
-          <p>Уроков пройдено: <b>${completedCount} из ${state.lessons.length}</b> • Стрик: <b>${u.streak_days} дн.</b></p>
+          <p>Уровень: <b>${diffMeta.label} (${diffMeta.cefr})</b> • Пройдено: <b>${completedCount}/${state.lessons.length}</b></p>
           <div class="daily-goal-wrap" title="Прогресс до следующей награды">
             <div class="daily-goal-fill" style="width:${dailyGoalPct}%"></div>
           </div>
         </div>
       </div>
     </div>
-    ${sectionsHtml}
+
+    <div class="difficulty-switcher" role="tablist" aria-label="Выбор уровня сложности">
+      <button class="diff-btn beginner ${activeDiff === 'beginner' ? 'active' : ''}" data-diff="beginner">
+        <strong>Новичок</strong>
+        <span>A1–A2</span>
+      </button>
+      <button class="diff-btn intermediate ${activeDiff === 'intermediate' ? 'active' : ''}" data-diff="intermediate">
+        <strong>Средний</strong>
+        <span>B1–B2</span>
+      </button>
+      <button class="diff-btn pro ${activeDiff === 'pro' ? 'active' : ''}" data-diff="pro">
+        <strong>Профи</strong>
+        <span>C1</span>
+      </button>
+    </div>
+
+    <section class="level-section">
+      <div class="level-header lvl-${diffMeta.levelNum}">
+        <span>${diffMeta.label} • ${diffMeta.cefr}</span>
+        <span class="level-pill">${filteredLessons.filter((x) => x.completed).length} / ${filteredLessons.length}</span>
+      </div>
+      <div class="path-nodes">${cardsHtml}</div>
+    </section>
   `;
+
+  main.querySelectorAll('.diff-btn').forEach((btn) => {
+    btn.addEventListener('click', () => selectDifficulty(btn.dataset.diff));
+  });
 
   main.querySelectorAll('.lesson-card').forEach((card) => {
     card.addEventListener('click', () => {
       if (card.dataset.unlocked !== 'true') {
-        showToast('Сначала пройдите предыдущий урок', 'error');
+        SoundFX.play('wrong');
+        showToast('Сначала пройдите предыдущий урок этого уровня', 'error');
         haptic('error');
         return;
       }
+      SoundFX.play('click');
       startLesson(Number(card.dataset.lessonId));
     });
   });
@@ -428,9 +617,18 @@ function renderModesTab() {
     </div>
   `;
 
-  document.getElementById('startBlitzBtn').addEventListener('click', startBlitzMode);
-  document.getElementById('startMistakesBtn').addEventListener('click', startMistakesMode);
-  document.getElementById('createDuelBtn').addEventListener('click', startNewDuel);
+  document.getElementById('startBlitzBtn').addEventListener('click', () => {
+    SoundFX.play('click');
+    startBlitzMode();
+  });
+  document.getElementById('startMistakesBtn').addEventListener('click', () => {
+    SoundFX.play('click');
+    startMistakesMode();
+  });
+  document.getElementById('createDuelBtn').addEventListener('click', () => {
+    SoundFX.play('click');
+    startNewDuel();
+  });
 
   main.querySelectorAll('.accept-duel-btn').forEach((btn) => {
     btn.addEventListener('click', () => acceptDuel(btn.dataset.id));
@@ -445,7 +643,7 @@ function renderLeaderboardTab() {
   const top3 = state.leaderboard.slice(0, 3);
   const rest = state.leaderboard.slice(3);
 
-  const getAvatar = (p) => p.custom_avatar_url || `/assets/mascot-${p.active_skin_id || 'default'}.jpg`;
+  const getAvatar = (p) => p.custom_avatar_url || SKIN_PHOTO_MAP[p.active_skin_id] || SKIN_PHOTO_MAP.default;
 
   const podiumOrder = [
     { item: top3[1], cls: 'second', num: 2 },
@@ -573,14 +771,15 @@ function renderShopTab() {
   });
 }
 
-/* ==================== TAB 5: PROFILE & CUSTOM ASSETS STUDIO ==================== */
+/* ==================== TAB 5: PROFILE & CUSTOM PHOTOS ==================== */
 function renderProfileTab() {
   const u = state.user;
+  const diffMeta = DIFFICULTY_META[u.difficulty || 'beginner'] || DIFFICULTY_META.beginner;
   const allSkins = [
-    { id: 'default', label: 'Классика' },
+    { id: 'default', label: 'Лиса' },
     { id: 'astronaut', label: 'Космос' },
-    { id: 'wizard', label: 'Маг' },
-    { id: 'cyber', label: 'Кибер' },
+    { id: 'wizard', label: 'Сова' },
+    { id: 'cyber', label: 'Токио' },
   ];
 
   const skinsHtml = allSkins
@@ -589,7 +788,7 @@ function renderProfileTab() {
       const active = !u.custom_avatar_url && u.active_skin_id === s.id;
       return `
         <div class="skin-tile ${active ? 'active' : ''} ${unlocked ? '' : 'locked'}" data-skin="${s.id}" data-unlocked="${unlocked}">
-          <img src="/assets/mascot-${s.id}.jpg" alt="${s.label}" />
+          <img src="${SKIN_PHOTO_MAP[s.id]}" alt="${s.label}" />
           <span>${s.label}</span>
         </div>
       `;
@@ -631,9 +830,7 @@ function renderProfileTab() {
       <img src="${escapeHtml(getMascotUrl(u))}" alt="Аватар" class="profile-avatar" />
       <h2 style="margin:0 0 4px;font-weight:900">${escapeHtml(u.first_name)}${u.is_pro ? '<span class="pro-pill">PRO</span>' : ''}</h2>
       <div style="font-size:13px;font-weight:700;color:var(--text-muted)">
-        Заморозок стрика: <b>${u.streak_freezes}</b>${
-          u.is_pro ? ` • PRO до ${new Date(u.pro_until).toLocaleDateString('ru-RU')}` : ''
-        }
+        Уровень: <b>${diffMeta.label} (${diffMeta.cefr})</b> • Заморозок стрика: <b>${u.streak_freezes}</b>
       </div>
     </div>
 
@@ -645,18 +842,18 @@ function renderProfileTab() {
     </div>
 
     <div class="card">
-      <h3 style="margin:0 0 10px;font-size:16px;font-weight:900">3D-скины персонажа</h3>
+      <h3 style="margin:0 0 10px;font-size:16px;font-weight:900">Фото-образы профиля</h3>
       <div class="skins-grid">${skinsHtml}</div>
     </div>
 
     <div class="card">
-      <h3 style="margin:0 0 6px;font-size:16px;font-weight:900">Свои иконки и картинки</h3>
+      <h3 style="margin:0 0 6px;font-size:16px;font-weight:900">Свои фото и обложки</h3>
       <p style="margin:0 0 10px;font-size:12.5px;font-weight:700;color:var(--text-muted)">
-        Загрузите свой PNG / JPG / WebP / SVG файл — он сохранится на сервере и сразу появится в игре!
+        Загрузите своё фото (PNG / JPG / WebP) — оно сохранится на сервере и сразу обновится в игре!
       </p>
       <div class="upload-row">
         <label class="btn btn-blue btn-sm" style="cursor:pointer">
-          <img src="/assets/icon-upload.svg" class="btn-icon" alt="" /> Загрузить своё фото персонажа
+          <img src="/assets/icon-upload.svg" class="btn-icon" alt="" /> Загрузить своё фото профиля
           <input type="file" id="avatarUploadInput" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden />
         </label>
         <div style="display:flex;gap:8px;align-items:center">
@@ -683,7 +880,8 @@ function renderProfileTab() {
   main.querySelectorAll('.skin-tile').forEach((tile) => {
     tile.addEventListener('click', async () => {
       if (tile.dataset.unlocked !== 'true') {
-        showToast('Откройте этот скин в магазине', 'info');
+        SoundFX.play('click');
+        showToast('Откройте этот образ в магазине', 'info');
         return;
       }
       try {
@@ -693,7 +891,7 @@ function renderProfileTab() {
         });
         state.user = res.user;
         SoundFX.play('coin');
-        showToast('3D-скин применён!', 'success');
+        showToast('Образ профиля обновлён!', 'success');
         renderProfileTab();
       } catch (e) {
         showToast(e.message, 'error');
@@ -723,9 +921,9 @@ function handleImageUpload(file, target, lessonId = 0) {
         method: 'POST',
         body: JSON.stringify({ target, lesson_id: lessonId, data_url: reader.result }),
       });
-      SoundFX.play('win');
+      SoundFX.play('stars');
       launchConfetti();
-      showToast(target === 'avatar' ? 'Новое фото персонажа сохранено!' : 'Обложка урока обновлена!', 'success');
+      showToast(target === 'avatar' ? 'Новое фото профиля сохранено!' : 'Обложка урока обновлена!', 'success');
       await loadAllData();
     } catch (err) {
       showToast(err.message, 'error');
@@ -769,6 +967,7 @@ async function startMistakesMode() {
 function runQuizSession({ mode, lesson, questions }) {
   let idx = 0;
   let correctCount = 0;
+  let combo = 0;
   let answered = false;
 
   const overlay = document.getElementById('gameOverlay');
@@ -780,6 +979,7 @@ function runQuizSession({ mode, lesson, questions }) {
     const progressPct = Math.round((idx / questions.length) * 100);
     const letters = ['A', 'B', 'C', 'D'];
     const heartsDisplay = state.user.is_pro ? 'PRO' : state.user.hearts;
+    const engPhrase = extractEnglishPhrase(q);
 
     overlay.innerHTML = `
       <div class="game-container">
@@ -800,6 +1000,16 @@ function runQuizSession({ mode, lesson, questions }) {
             <div class="speech-bubble">
               <h3>${escapeHtml(q.prompt)}</h3>
               ${q.hint ? `<small>Подсказка: ${escapeHtml(q.hint)}</small>` : ''}
+              ${
+                engPhrase
+                  ? `<div class="speak-bar">
+                       <button type="button" class="speak-chip" id="speakNormalBtn">
+                         <img src="/assets/icon-speak.svg" alt="" /> Озвучить
+                       </button>
+                       <button type="button" class="speak-chip" id="speakSlowBtn">0.7x Медленно</button>
+                     </div>`
+                  : ''
+              }
             </div>
           </div>
           <div class="options-list">
@@ -819,7 +1029,13 @@ function runQuizSession({ mode, lesson, questions }) {
       </div>
     `;
 
+    if (engPhrase) {
+      document.getElementById('speakNormalBtn').addEventListener('click', () => speakEnglish(engPhrase, false));
+      document.getElementById('speakSlowBtn').addEventListener('click', () => speakEnglish(engPhrase, true));
+    }
+
     document.getElementById('exitGameBtn').addEventListener('click', () => {
+      SoundFX.play('click');
       overlay.classList.add('hidden');
       loadAllData();
     });
@@ -848,10 +1064,12 @@ function runQuizSession({ mode, lesson, questions }) {
 
           if (res.correct) {
             correctCount += 1;
+            combo += 1;
             mascot.classList.add('happy');
-            SoundFX.play('correct');
+            SoundFX.play('correct', combo);
             haptic('success');
           } else {
+            combo = 0;
             mascot.classList.add('sad');
             SoundFX.play('wrong');
             haptic('error');
@@ -861,7 +1079,7 @@ function runQuizSession({ mode, lesson, questions }) {
           const slot = document.getElementById('feedbackSlot');
           slot.innerHTML = `
             <div class="feedback-drawer ${res.correct ? 'correct' : 'wrong'}">
-              <div class="feedback-title">${res.correct ? 'Верно! Отличная работа' : 'Не совсем так'}</div>
+              <div class="feedback-title">${res.correct ? (combo >= 3 ? `Верно! Серия x${combo}` : 'Верно! Отличная работа') : 'Не совсем так'}</div>
               <p class="feedback-text">${escapeHtml(res.explanation)}</p>
               <button id="nextStepBtn" class="btn ${res.correct ? 'btn-green' : 'btn-orange'}">
                 ${outOfHearts ? 'Жизни закончились' : idx + 1 < questions.length ? 'Далее →' : 'Завершить урок'}
@@ -870,6 +1088,7 @@ function runQuizSession({ mode, lesson, questions }) {
           `;
 
           document.getElementById('nextStepBtn').addEventListener('click', async () => {
+            SoundFX.play('click');
             if (outOfHearts) {
               overlay.classList.add('hidden');
               await loadAllData();
@@ -911,7 +1130,7 @@ function runQuizSession({ mode, lesson, questions }) {
 
 async function finishQuizSession({ mode, lesson, correctCount, totalCount }) {
   try {
-    SoundFX.play('win');
+    SoundFX.play(mode === 'mistakes' ? 'heart' : 'win');
     launchConfetti();
     haptic('success');
     if (mode === 'lesson') {
@@ -1043,7 +1262,7 @@ async function startBlitzMode() {
             score += 1;
             combo += 1;
             if (combo > maxCombo) maxCombo = combo;
-            SoundFX.play('correct');
+            SoundFX.play('correct', combo);
             haptic('success');
           } else {
             btn.classList.add('wrong');
@@ -1065,7 +1284,10 @@ async function startBlitzMode() {
       const el = document.getElementById('blitzTimer');
       if (el) {
         el.textContent = `${timeLeft} сек`;
-        if (timeLeft <= 10) el.classList.add('urgent');
+        if (timeLeft <= 10 && timeLeft > 0) {
+          el.classList.add('urgent');
+          SoundFX.play('tick');
+        }
       }
       if (timeLeft <= 0) endBlitz();
     }, 1000);
@@ -1162,7 +1384,7 @@ function runDuelRound({ duelId, questions, isChallenger, challengerName }) {
         if (isRight) {
           btn.classList.add('correct');
           score += 1;
-          SoundFX.play('correct');
+          SoundFX.play('correct', score);
         } else {
           btn.classList.add('wrong');
           SoundFX.play('wrong');
@@ -1256,6 +1478,7 @@ async function handleCoinsPurchase(itemCode) {
     updateHud();
     renderCurrentTab();
   } catch (err) {
+    SoundFX.play('wrong');
     showToast(err.message, 'error');
     haptic('error');
   }
@@ -1271,7 +1494,7 @@ async function handleStarsPurchase(itemCode) {
     if (inv.mode === 'telegram_live' && tg && tg.openInvoice) {
       tg.openInvoice(inv.invoice_url, async (status) => {
         if (status === 'paid') {
-          SoundFX.play('win');
+          SoundFX.play('stars');
           launchConfetti();
           haptic('success');
           showToast('Оплата Stars прошла успешно!', 'success');
@@ -1307,7 +1530,7 @@ async function handleStarsPurchase(itemCode) {
           body: JSON.stringify({ item_code: itemCode }),
         });
         closeModal();
-        SoundFX.play('win');
+        SoundFX.play('stars');
         launchConfetti();
         showToast(`Покупка зачислена! Charge ID: ${conf.charge_id}`, 'success');
         await loadAllData();
@@ -1329,6 +1552,7 @@ function openModal(html) {
 }
 
 function closeModal() {
+  SoundFX.play('click');
   document.getElementById('modalBackdrop').classList.add('hidden');
 }
 
@@ -1339,9 +1563,23 @@ async function init() {
     tg.expand();
   }
 
+  // Первый клик пользователя разблокирует аудиоконтекст и мягко включает спокойную фоновую музыку
+  const unlockAudioOnce = () => {
+    getAudioCtx();
+    if (state.musicOn) MusicEngine.start();
+    window.removeEventListener('pointerdown', unlockAudioOnce);
+  };
+  window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) MusicEngine.stop();
+    else if (state.musicOn) MusicEngine.start();
+  });
+
   document.querySelectorAll('.nav-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.activeTab = btn.dataset.tab;
+      SoundFX.play('click');
       haptic('light');
       renderCurrentTab();
     });
@@ -1350,6 +1588,7 @@ async function init() {
   document.getElementById('switchUserBtn').addEventListener('click', async () => {
     state.demoUserId = state.demoUserId === 100001 ? 100002 : 100001;
     localStorage.setItem('lingofox_demo_uid', String(state.demoUserId));
+    SoundFX.play('click');
     showToast(
       state.demoUserId === 100001 ? 'Переключено на: Вы (Демо)' : 'Переключено на: Алексей (Друг)',
       'info'
@@ -1361,6 +1600,21 @@ async function init() {
     state.soundOn = !state.soundOn;
     localStorage.setItem('lingofox_sound', state.soundOn ? 'on' : 'off');
     updateHud();
+    if (state.soundOn) SoundFX.play('click');
+    showToast(state.soundOn ? 'Игровые звуки включены' : 'Игровые звуки выключены', 'info');
+  });
+
+  document.getElementById('musicToggleBtn').addEventListener('click', () => {
+    state.musicOn = !state.musicOn;
+    localStorage.setItem('lingofox_music', state.musicOn ? 'on' : 'off');
+    updateHud();
+    if (state.musicOn) {
+      MusicEngine.start();
+      showToast('Спокойная музыка включена', 'info');
+    } else {
+      MusicEngine.stop();
+      showToast('Фоновая музыка выключена', 'info');
+    }
   });
 
   await loadAllData();

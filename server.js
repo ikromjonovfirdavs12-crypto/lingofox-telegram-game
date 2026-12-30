@@ -159,20 +159,25 @@ async function handleApi(req, res, urlObj) {
       });
     }
 
-    // 2. Карта уровней и уроков
+    // 2. Карта уровней и уроков (разблокируем первый урок каждого уровня сложности!)
     if (method === 'GET' && pathname === '/api/lessons') {
       const lessons = db.prepare('SELECT * FROM lessons ORDER BY order_num ASC').all();
       const progressRows = db.prepare('SELECT * FROM user_progress WHERE user_id = ?').all(user.telegram_id);
       const progressMap = new Map(progressRows.map((p) => [p.lesson_id, p]));
 
-      let prevCompleted = true;
+      const levelDiffMap = { 1: 'beginner', 2: 'intermediate', 3: 'pro' };
+      const prevCompletedByLevel = new Map();
+
       const enriched = lessons.map((lesson) => {
         const prog = progressMap.get(lesson.id);
         const completed = Boolean(prog);
-        const unlocked = prevCompleted || completed;
-        prevCompleted = completed;
+        const isFirstInLevel = !prevCompletedByLevel.has(lesson.level_num);
+        const prevDone = isFirstInLevel ? true : prevCompletedByLevel.get(lesson.level_num);
+        const unlocked = prevDone || completed;
+        prevCompletedByLevel.set(lesson.level_num, completed);
         return {
           ...lesson,
+          difficulty: levelDiffMap[lesson.level_num] || 'beginner',
           completed,
           unlocked,
           stars: prog ? prog.stars : 0,
@@ -625,12 +630,22 @@ async function handleApi(req, res, urlObj) {
       const body = await readJsonBody(req);
       const skinId = String(body.skin_id || 'default');
       if (!user.unlocked_skins.includes(skinId)) {
-        return sendJson(res, 403, { error: 'Сначала откройте этот скин в магазине' });
+        return sendJson(res, 403, { error: 'Сначала откройте этот образ в магазине' });
       }
       db.prepare('UPDATE users SET active_skin_id = ?, custom_avatar_url = NULL WHERE telegram_id = ?').run(
         skinId,
         user.telegram_id
       );
+      return sendJson(res, 200, { user: getOrCreateUser({ id: user.telegram_id }) });
+    }
+
+    if (method === 'POST' && pathname === '/api/profile/difficulty') {
+      const body = await readJsonBody(req);
+      const difficulty = String(body.difficulty || 'beginner');
+      if (!['beginner', 'intermediate', 'pro'].includes(difficulty)) {
+        return sendJson(res, 400, { error: 'Допустимые уровни: beginner, intermediate, pro' });
+      }
+      db.prepare('UPDATE users SET difficulty = ? WHERE telegram_id = ?').run(difficulty, user.telegram_id);
       return sendJson(res, 200, { user: getOrCreateUser({ id: user.telegram_id }) });
     }
 

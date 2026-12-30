@@ -139,22 +139,127 @@ body {
 .hud-val.coins { color: #b45309; }
 .hud-val.hearts { color: var(--red-dark); }
 
+.hud-audio {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .sound-btn {
   border: 1.5px solid var(--border);
   background: var(--surface);
-  width: 34px;
-  height: 34px;
-  border-radius: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 11px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.sound-btn.active {
+  background: #f3e8ff;
+  border-color: #d8b4fe;
+}
+
+.sound-btn:active {
+  transform: scale(0.92);
 }
 
 .sound-btn img {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
+}
+
+/* Difficulty Level Selector (Новичок / Средний / Профи) */
+.difficulty-switcher {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-bottom-width: 4px;
+  border-radius: 20px;
+  padding: 6px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow-soft);
+}
+
+.diff-btn {
+  border: 2px solid transparent;
+  background: transparent;
+  border-radius: 14px;
+  padding: 9px 6px;
+  cursor: pointer;
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-muted);
+  transition: all 0.16s ease;
+}
+
+.diff-btn strong {
+  font-size: 13.5px;
+  font-weight: 900;
+}
+
+.diff-btn span {
+  font-size: 10.5px;
+  font-weight: 800;
+  opacity: 0.85;
+}
+
+.diff-btn.active.beginner {
+  background: var(--green-soft);
+  border-color: var(--green);
+  color: var(--green-deep);
+}
+
+.diff-btn.active.intermediate {
+  background: var(--blue-soft);
+  border-color: var(--blue);
+  color: var(--blue-dark);
+}
+
+.diff-btn.active.pro {
+  background: var(--purple-soft);
+  border-color: var(--purple);
+  color: var(--purple-dark);
+}
+
+/* Speak controls inside questions */
+.speak-bar {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.speak-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1.5px solid #bae6fd;
+  background: #f0f9ff;
+  color: var(--blue-dark);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.speak-chip:active {
+  transform: scale(0.95);
+}
+
+.speak-chip img {
+  width: 15px;
+  height: 15px;
 }
 
 /* Main Content */

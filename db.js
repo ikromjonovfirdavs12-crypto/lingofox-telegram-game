@@ -45,31 +45,31 @@ const SHOP_CATALOG = {
     code: 'skin_astronaut',
     type: 'skin',
     skinId: 'astronaut',
-    title: 'Скин «Космонавт»',
-    description: 'Космический 3D-скафандр для лисёнка Линго',
+    title: 'Образ «Космос»',
+    description: 'Настоящее фото открытого космоса для профиля',
     stars: 100,
     coins: 350,
-    icon: '/assets/mascot-astronaut.jpg',
+    icon: '/assets/photos/skin-astronaut.jpg',
   },
   skin_wizard: {
     code: 'skin_wizard',
     type: 'skin',
     skinId: 'wizard',
-    title: 'Скин «Маг знаний»',
-    description: 'Волшебная шляпа и золотые очки',
+    title: 'Образ «Мудрая сова»',
+    description: 'Настоящее фото полярной совы для профиля',
     stars: 120,
     coins: 450,
-    icon: '/assets/mascot-wizard.jpg',
+    icon: '/assets/photos/skin-wizard.jpg',
   },
   skin_cyber: {
     code: 'skin_cyber',
     type: 'skin',
     skinId: 'cyber',
-    title: 'Скин «Киберпанк»',
-    description: 'Неоновые очки и хай-тек стиль',
+    title: 'Образ «Неоновый Токио»',
+    description: 'Настоящее фото ночного мегаполиса для профиля',
     stars: 150,
     coins: 600,
-    icon: '/assets/mascot-cyber.jpg',
+    icon: '/assets/photos/skin-cyber.jpg',
   },
 };
 
@@ -91,6 +91,7 @@ function initDb() {
       last_lesson_date  TEXT,
       pro_until         TEXT,
       active_skin_id    TEXT DEFAULT 'default',
+      difficulty        TEXT DEFAULT 'beginner',
       custom_avatar_url TEXT,
       lessons_completed INTEGER DEFAULT 0,
       blitz_best_score  INTEGER DEFAULT 0,
@@ -170,15 +171,36 @@ function initDb() {
     );
   `);
 
+  ensureMigrations();
   seedLessonsAndQuestions();
-  upgradeLessonCoversTo3d();
+  upgradeLessonCoversToRealPhotos();
   seedDemoLeaderboardUsers();
 }
 
-function upgradeLessonCoversTo3d() {
-  db.prepare("UPDATE lessons SET cover_url = '/assets/cover-level1.jpg' WHERE level_num = 1 AND cover_url LIKE '/assets/cover-%.svg'").run();
-  db.prepare("UPDATE lessons SET cover_url = '/assets/cover-level2.jpg' WHERE level_num = 2 AND cover_url LIKE '/assets/cover-%.svg'").run();
-  db.prepare("UPDATE lessons SET cover_url = '/assets/cover-level3.jpg' WHERE level_num = 3 AND cover_url LIKE '/assets/cover-%.svg'").run();
+function ensureMigrations() {
+  const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!cols.includes('difficulty')) {
+    db.exec("ALTER TABLE users ADD COLUMN difficulty TEXT DEFAULT 'beginner'");
+  }
+}
+
+function upgradeLessonCoversToRealPhotos() {
+  const updates = [
+    [1, 'Новичок • A1–A2', '/assets/photos/lesson-greetings.jpg'],
+    [2, 'Новичок • A1–A2', '/assets/photos/lesson-food.jpg'],
+    [3, 'Средний • B1–B2', '/assets/photos/lesson-travel.jpg'],
+    [4, 'Средний • B1–B2', '/assets/photos/lesson-city.jpg'],
+    [5, 'Профи • C1', '/assets/photos/lesson-tech.jpg'],
+    [6, 'Профи • C1', '/assets/photos/lesson-idioms.jpg'],
+  ];
+  const stmt = db.prepare(`
+    UPDATE lessons
+    SET level_title = ?, cover_url = ?
+    WHERE order_num = ? AND cover_url NOT LIKE '/uploads/%'
+  `);
+  for (const [orderNum, levelTitle, coverUrl] of updates) {
+    stmt.run(levelTitle, coverUrl, orderNum);
+  }
 }
 
 function seedLessonsAndQuestions() {

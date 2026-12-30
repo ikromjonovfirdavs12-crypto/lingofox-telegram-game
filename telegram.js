@@ -5,9 +5,6 @@ const { SHOP_CATALOG, grantPurchaseItem, getOrCreateUser } = require('./db');
 
 const ASSETS_DIR = path.join(__dirname, 'public', 'assets');
 
-/**
- * Проверка подписи initData из Telegram Mini App (HMAC-SHA256)
- */
 function verifyTelegramInitData(initData, botToken) {
   if (!initData || !botToken) return null;
   const params = new URLSearchParams(initData);
@@ -65,17 +62,48 @@ class TelegramBotClient {
   }
 
   /**
-   * Отправка реального фото из public/assets/ с кэшированием file_id в Telegram
+   * Установка настоящего фото профиля самого бота через Telegram Bot API (setMyProfilePhoto)
    */
-  async sendLocalPhoto(chatId, filename, caption, extra = {}) {
+  async setBotProfilePhoto(relativeAssetPath) {
+    if (!this.enabled) return false;
+    const filePath = path.join(ASSETS_DIR, relativeAssetPath);
+    if (!fs.existsSync(filePath)) return false;
+
+    try {
+      const buf = fs.readFileSync(filePath);
+      const form = new FormData();
+      form.append('photo', JSON.stringify({ type: 'static', photo: 'attach://avatar' }));
+      form.append('avatar', new Blob([buf], { type: 'image/jpeg' }), 'avatar.jpg');
+
+      const res = await fetch(`https://api.telegram.org/bot${this.token}/setMyProfilePhoto`, {
+        method: 'POST',
+        body: form,
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        console.warn('[Bot] setMyProfilePhoto:', data.description);
+        return false;
+      }
+      console.log('[Bot] Настоящее фото профиля бота успешно установлено!');
+      return true;
+    } catch (err) {
+      console.warn('[Bot] Ошибка setMyProfilePhoto:', err.message);
+      return false;
+    }
+  }
+
+  /**
+   * Отправка реальной фотографии с кэшированием file_id в Telegram
+   */
+  async sendLocalPhoto(chatId, relativeAssetPath, caption, extra = {}) {
     if (!this.enabled) return null;
-    const filePath = path.join(ASSETS_DIR, filename);
+    const filePath = path.join(ASSETS_DIR, relativeAssetPath);
     if (!fs.existsSync(filePath)) {
       return this.sendMessage(chatId, caption, extra);
     }
 
     try {
-      const cachedId = this.photoFileIdCache.get(filename);
+      const cachedId = this.photoFileIdCache.get(relativeAssetPath);
       if (cachedId) {
         return await this.apiCall('sendPhoto', {
           chat_id: chatId,
@@ -94,8 +122,7 @@ class TelegramBotClient {
       if (extra.reply_markup) {
         form.append('reply_markup', JSON.stringify(extra.reply_markup));
       }
-      const mime = filename.endsWith('.jpg') ? 'image/jpeg' : 'image/png';
-      form.append('photo', new Blob([fileBuffer], { type: mime }), filename);
+      form.append('photo', new Blob([fileBuffer], { type: 'image/jpeg' }), path.basename(relativeAssetPath));
 
       const res = await fetch(`https://api.telegram.org/bot${this.token}/sendPhoto`, {
         method: 'POST',
@@ -107,7 +134,7 @@ class TelegramBotClient {
       }
       if (data.result && Array.isArray(data.result.photo) && data.result.photo.length) {
         const bestPhoto = data.result.photo[data.result.photo.length - 1];
-        this.photoFileIdCache.set(filename, bestPhoto.file_id);
+        this.photoFileIdCache.set(relativeAssetPath, bestPhoto.file_id);
       }
       return data.result;
     } catch (err) {
@@ -116,9 +143,6 @@ class TelegramBotClient {
     }
   }
 
-  /**
-   * Создание ссылки на оплату в Telegram Stars (currency = "XTR")
-   */
   async createStarsInvoiceLink(itemCode, userId) {
     const item = SHOP_CATALOG[itemCode];
     if (!item) throw new Error('Товар не найден');
@@ -164,21 +188,41 @@ class TelegramBotClient {
     if (this.running) return;
     this.running = true;
     await this._configureBotUi();
-    console.log('[Bot] Telegram Bot polling запущен (поддержка фото, /start, меню Mini App и оплат Telegram Stars).');
+    console.log('[Bot] Telegram Bot polling запущен (реальные фото, уровни сложности, меню Mini App и Telegram Stars).');
     this._pollLoop();
   }
 
   async _configureBotUi() {
     try {
+      await this.apiCall('setMyName', {
+        name: 'LingoFox — Английский в игре',
+      }).catch(() => {});
+
+      await this.apiCall('setMyShortDescription', {
+        short_description: 'Учи английский играя: уровни Новичок / Средний / Профи, блиц, дуэли и Telegram Stars.',
+      }).catch(() => {});
+
+      // Оригинальное красивое описание «What can this bot do?» в стиле карточки (не копия!)
+      await this.apiCall('setMyDescription', {
+        description:
+          '🦊 Добро пожаловать в LingoFox — твою игровую академию английского прямо в Telegram!\n\n' +
+          '🎯 Что ждёт тебя внутри Mini App:\n' +
+          '• 🎓 3 уровня на выбор: Новичок (A1–A2), Средний (B1–B2) и Профи (C1)\n' +
+          '• ⚡ 4 режима игры: карта уроков, Блиц на 60 сек, Тренировка ошибок и Дуэли с друзьями\n' +
+          '• 🔊 Озвучка английских фраз + спокойная музыка и приятные игровые звуки\n' +
+          '• 🔥 Ежедневный стрик, 5 сердечек, Изумрудная Лига и магазин Telegram Stars\n\n' +
+          '👇 Нажми «ЗАПУСТИТЬ» (/start), выбери свой уровень и начни первый раунд!',
+      }).catch(() => {});
+
       await this.apiCall('setMyCommands', {
         commands: [
           { command: 'start', description: 'Открыть игру LingoFox' },
-          { command: 'profile', description: 'Моя статистика, скин и стрик' },
+          { command: 'profile', description: 'Мой уровень, стрик и статистика' },
         ],
       });
-      await this.apiCall('setMyShortDescription', {
-        short_description: 'Обучающая игра в стиле Duolingo с уровнями, блицем, дуэлями и Telegram Stars!',
-      });
+
+      await this.setBotProfilePhoto(path.join('photos', 'fox-avatar.jpg'));
+
       if (this.webappUrl.startsWith('https://')) {
         await this.apiCall('setChatMenuButton', {
           menu_button: {
@@ -213,6 +257,16 @@ class TelegramBotClient {
     }
   }
 
+  _getSkinPhotoPath(skinId) {
+    const map = {
+      default: path.join('photos', 'fox-avatar.jpg'),
+      astronaut: path.join('photos', 'skin-astronaut.jpg'),
+      wizard: path.join('photos', 'skin-wizard.jpg'),
+      cyber: path.join('photos', 'skin-cyber.jpg'),
+    };
+    return map[skinId] || map.default;
+  }
+
   async _handleUpdate(upd) {
     if (upd.pre_checkout_query) {
       const q = upd.pre_checkout_query;
@@ -241,8 +295,8 @@ class TelegramBotClient {
       const result = grantPurchaseItem(userId, itemCode, 'XTR', p.total_amount, p.telegram_payment_charge_id);
       await this.sendLocalPhoto(
         msg.chat.id,
-        'bot-welcome.jpg',
-        `<b>Оплата Telegram Stars прошла успешно!</b>\n\nТовар «${result.item.title}» зачислен на ваш аккаунт.\nНажмите кнопку ниже, чтобы вернуться в игру!`,
+        path.join('photos', 'bot-banner.jpg'),
+        `<b>Оплата Telegram Stars прошла успешно!</b>\n\nТовар «${result.item.title}» зачислен на ваш аккаунт.\nНажмите кнопку ниже, чтобы вернуться в LingoFox!`,
         {
           reply_markup: {
             inline_keyboard: [[{ text: 'Открыть LingoFox', web_app: { url: this.webappUrl } }]],
@@ -258,12 +312,18 @@ class TelegramBotClient {
         username: msg.from.username,
         first_name: msg.from.first_name,
       });
+      const diffNames = { beginner: 'Новичок (A1–A2)', intermediate: 'Средний (B1–B2)', pro: 'Профи (C1)' };
       const heartsText = u.is_pro ? 'Безлимит (PRO)' : `${u.hearts}/${u.max_hearts}`;
-      const skinFile = `mascot-${u.active_skin_id || 'default'}.jpg`;
       await this.sendLocalPhoto(
         msg.chat.id,
-        skinFile,
-        `<b>Профиль ${u.first_name}</b>\n\n• Опыт: <b>${u.xp} XP</b>\n• Стрик: <b>${u.streak_days} дн. подряд</b>\n• Монеты: <b>${u.coins}</b>\n• Жизни: <b>${heartsText}</b>\n• Рекорд Блица: <b>${u.blitz_best_score}</b>\n• Побед в дуэлях: <b>${u.duels_won}</b>`,
+        this._getSkinPhotoPath(u.active_skin_id),
+        `<b>Профиль ${u.first_name}</b>\n\n` +
+          `• Уровень: <b>${diffNames[u.difficulty] || diffNames.beginner}</b>\n` +
+          `• Опыт: <b>${u.xp} XP</b>\n` +
+          `• Стрик: <b>${u.streak_days} дн. подряд</b>\n` +
+          `• Монеты: <b>${u.coins}</b>\n` +
+          `• Жизни: <b>${heartsText}</b>\n` +
+          `• Рекорд Блица: <b>${u.blitz_best_score}</b>`,
         {
           reply_markup: {
             inline_keyboard: [[{ text: 'Открыть LingoFox', web_app: { url: this.webappUrl } }]],
@@ -288,7 +348,7 @@ class TelegramBotClient {
         const duelUrl = `${this.webappUrl}/?startapp=duel_${duelId}`;
         await this.sendLocalPhoto(
           msg.chat.id,
-          'bot-welcome.jpg',
+          path.join('photos', 'bot-banner.jpg'),
           `<b>Вас вызвали на дуэль #${duelId} в LingoFox!</b>\n\nОтветьте на 5 одинаковых вопросов быстрее и точнее соперника, чтобы забрать <b>+60 XP</b> и <b>40 монет</b>!`,
           {
             reply_markup: {
@@ -301,8 +361,13 @@ class TelegramBotClient {
 
       await this.sendLocalPhoto(
         msg.chat.id,
-        'bot-welcome.jpg',
-        `<b>Привет, ${msg.from.first_name}! Добро пожаловать в LingoFox!</b>\n\nИзучай английский в формате увлекательной игры прямо в Telegram:\n• Проходи карту уровней и копи серию дней (стрик)\n• Соревнуйся в Блице на время и Дуэлях с друзьями\n• Тренируй ошибки и восстанавливай сердечки\n• Открывай 3D-скины и PRO-статус за Telegram Stars`,
+        path.join('photos', 'bot-banner.jpg'),
+        `<b>Привет, ${msg.from.first_name}! Добро пожаловать в LingoFox!</b>\n\n` +
+          `Выбирай свой уровень прямо внутри игры — <b>Новичок</b>, <b>Средний</b> или <b>Профи</b> — и тренируй английский по 5 минут в день:\n` +
+          `• Интерактивные уроки с озвучкой фраз\n` +
+          `• Спокойная фоновая музыка и приятные звуки\n` +
+          `• Блиц на время, тренировка ошибок и дуэли с друзьями\n` +
+          `• Лидерборд, награды и магазин Telegram Stars`,
         {
           reply_markup: {
             inline_keyboard: [
