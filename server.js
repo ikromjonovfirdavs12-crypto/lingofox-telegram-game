@@ -169,6 +169,7 @@ async function handleApi(req, res, urlObj) {
           demo_mode: !bot.enabled,
           bot_username: BOT_USERNAME,
           webapp_url: WEBAPP_URL,
+          referral_url: `https://t.me/${BOT_USERNAME}?start=ref_${user.telegram_id}`,
         },
       });
     }
@@ -382,6 +383,32 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, {
         fixed_count: fixedCount,
         heart_restored: heartRestored,
+        reward,
+        user: getOrCreateUser({ id: user.telegram_id }),
+      });
+    }
+
+    // 7.5. Режим «Шахматы с Линго» — награда за партию
+    if (method === 'POST' && pathname === '/api/modes/chess/finish') {
+      const body = await readJsonBody(req);
+      const outcome = String(body.outcome || 'win'); // 'win' | 'draw' | 'loss'
+      const moves = Math.max(1, Math.min(200, Number(body.moves || 10)));
+
+      let xpBase = 15;
+      let coinBase = 10;
+      if (outcome === 'win') {
+        xpBase = 80;
+        coinBase = 50;
+        db.prepare('UPDATE users SET chess_wins = COALESCE(chess_wins, 0) + 1 WHERE telegram_id = ?').run(user.telegram_id);
+      } else if (outcome === 'draw') {
+        xpBase = 35;
+        coinBase = 20;
+      }
+
+      const reward = updateStreakAndRewards(user.telegram_id, xpBase, coinBase);
+      return sendJson(res, 200, {
+        outcome,
+        moves,
         reward,
         user: getOrCreateUser({ id: user.telegram_id }),
       });
@@ -774,11 +801,12 @@ function serveStatic(req, res, pathname) {
       return;
     }
 
+    const noCache = ext === '.html' || ext === '.js' || ext === '.css';
     res.writeHead(200, {
       'Content-Type': mime,
       'Content-Length': stat.size,
       'Accept-Ranges': 'bytes',
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
+      'Cache-Control': noCache ? 'no-cache, no-store, must-revalidate' : 'public, max-age=3600',
     });
     fs.createReadStream(filePath).pipe(res);
     return;

@@ -590,6 +590,19 @@ function renderModesTab() {
 
     <div class="card mode-card">
       <div class="mode-top">
+        <img src="/assets/icon-chess.svg" class="mode-icon" style="background:linear-gradient(135deg,#dcfce7,#bbf7d0)" alt="Шахматы" />
+        <div>
+          <h3>Шахматы с Линго (English Chess)</h3>
+          <p>Сыграйте полноценную партию в шахматы против ИИ (Новичок / Средний / Профи) и учите названия фигур на английском! Побед: <b>${u.chess_wins || 0}</b></p>
+        </div>
+      </div>
+      <button id="startChessBtn" class="btn btn-green">
+        <img src="/assets/icon-chess.svg" class="btn-icon" alt="" /> Играть в Шахматы (+80 XP)
+      </button>
+    </div>
+
+    <div class="card mode-card">
+      <div class="mode-top">
         <img src="/assets/icon-blitz.svg" class="mode-icon blitz" alt="Блиц" />
         <div>
           <h3>Блиц на время (60 сек)</h3>
@@ -630,6 +643,10 @@ function renderModesTab() {
     </div>
   `;
 
+  document.getElementById('startChessBtn').addEventListener('click', () => {
+    SoundFX.play('click');
+    startChessMode();
+  });
   document.getElementById('startBlitzBtn').addEventListener('click', () => {
     SoundFX.play('click');
     startBlitzMode();
@@ -848,7 +865,24 @@ function renderShopTab() {
     </div>
 
     ${giftsListHtml}
+
+    <div class="referral-card">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
+        <img src="/assets/icon-crown.svg" style="width:46px;height:46px;flex-shrink:0" alt="" />
+        <div>
+          <h3 style="margin:0 0 3px;font-size:16px;font-weight:900">Пригласи друга = +7 дней PRO обоим!</h3>
+          <p style="margin:0;font-size:12.5px;font-weight:700;color:#1e3a8a">
+            Отправь свою ссылку другу — когда он зайдёт в бота, <b>вы оба получите LingoFox PRO на неделю бесплатно</b>! Приглашено друзей: <b>${u.referrals_count || 0}</b>
+          </p>
+        </div>
+      </div>
+      <button id="shareReferralShopBtn" class="btn btn-blue btn-sm">
+        <img src="/assets/icon-share.svg" class="btn-icon" alt="" /> Пригласить друга (+7 дней PRO)
+      </button>
+    </div>
   `;
+
+  document.getElementById('shareReferralShopBtn').addEventListener('click', shareReferralLink);
 
   main.querySelectorAll('.gift-toggle-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -875,6 +909,20 @@ function renderShopTab() {
   main.querySelectorAll('.share-gift-btn').forEach((btn) => {
     btn.addEventListener('click', () => shareGiftLink(btn.dataset.url, Number(btn.dataset.days || 30)));
   });
+}
+
+function shareReferralLink() {
+  const refUrl = state.config.referral_url || `https://t.me/${state.config.bot_username}?start=ref_${state.user.telegram_id}`;
+  SoundFX.play('click');
+  if (tg && tg.openTelegramLink && tg.initData) {
+    const share = `https://t.me/share/url?url=${encodeURIComponent(refUrl)}&text=${encodeURIComponent(
+      'Заходи в LingoFox — обучающую игру в стиле Duolingo с блицем и шахматами! По моей ссылке мы оба получим PRO на 7 дней бесплатно!'
+    )}`;
+    tg.openTelegramLink(share);
+  } else {
+    navigator.clipboard.writeText(refUrl).catch(() => {});
+    showToast('Реферальная ссылка скопирована! Отправьте другу в Telegram', 'success');
+  }
 }
 
 function shareGiftLink(giftUrl, days) {
@@ -960,6 +1008,16 @@ function renderProfileTab() {
       <div class="stat-box"><img src="/assets/icon-duel.svg" alt="" /><div><div class="num">${u.duels_won}</div><div class="lbl">Побед в дуэлях</div></div></div>
     </div>
 
+    <div class="referral-card">
+      <h3 style="margin:0 0 5px;font-size:16px;font-weight:900">Пригласи друга — оба получите PRO на неделю!</h3>
+      <p style="margin:0 0 10px;font-size:12.5px;font-weight:700;color:#1e3a8a">
+        Приглашено друзей: <b>${u.referrals_count || 0}</b> • За каждого нового друга и вы, и друг получаете <b>+7 дней LingoFox PRO</b>!
+      </p>
+      <button id="shareReferralProfileBtn" class="btn btn-blue btn-sm">
+        <img src="/assets/icon-share.svg" class="btn-icon" alt="" /> Поделиться ссылкой (+7 дней PRO)
+      </button>
+    </div>
+
     <div class="card">
       <h3 style="margin:0 0 10px;font-size:16px;font-weight:900">Скины маскота Линго</h3>
       <div class="skins-grid">${skinsHtml}</div>
@@ -995,6 +1053,8 @@ function renderProfileTab() {
       ${purchasesHtml}
     </div>
   `;
+
+  document.getElementById('shareReferralProfileBtn').addEventListener('click', shareReferralLink);
 
   main.querySelectorAll('.skin-tile').forEach((tile) => {
     tile.addEventListener('click', async () => {
@@ -1292,6 +1352,466 @@ async function finishQuizSession({ mode, lesson, correctCount, totalCount }) {
   } catch (err) {
     showToast(err.message, 'error');
   }
+}
+
+/* ==================== GAME ENGINE: PLAYABLE CHESS (ENGLISH CHESS VS LINGO AI) ==================== */
+const CHESS_GLYPHS = {
+  wK: '♔', wQ: '♕', wR: '♖', wB: '♗', wN: '♘', wP: '♙',
+  bK: '♚', bQ: '♛', bR: '♜', bB: '♝', bN: '♞', bP: '♟',
+};
+
+const CHESS_ENGLISH = {
+  K: { en: 'King', ru: 'Король' },
+  Q: { en: 'Queen', ru: 'Ферзь' },
+  R: { en: 'Rook', ru: 'Ладья' },
+  B: { en: 'Bishop', ru: 'Слон' },
+  N: { en: 'Knight', ru: 'Конь' },
+  P: { en: 'Pawn', ru: 'Пешка' },
+};
+
+const PIECE_VALUE = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 20000 };
+
+function createInitialChessBoard() {
+  return [
+    ['bR', 'bN', 'bB', 'bQ', 'bK', 'bB', 'bN', 'bR'],
+    ['bP', 'bP', 'bP', 'bP', 'bP', 'bP', 'bP', 'bP'],
+    [null, null, null, null, null, null, null, null],
+    [null, null, null, null, null, null, null, null],
+    [null, null, null, null, null, null, null, null],
+    [null, null, null, null, null, null, null, null],
+    ['wP', 'wP', 'wP', 'wP', 'wP', 'wP', 'wP', 'wP'],
+    ['wR', 'wN', 'wB', 'wQ', 'wK', 'wB', 'wN', 'wR'],
+  ];
+}
+
+function cloneBoard(b) {
+  return b.map((row) => row.slice());
+}
+
+function inBounds(r, c) {
+  return r >= 0 && r < 8 && c >= 0 && c < 8;
+}
+
+function getPseudoMoves(board, r, c) {
+  const piece = board[r][c];
+  if (!piece) return [];
+  const color = piece[0];
+  const type = piece[1];
+  const enemy = color === 'w' ? 'b' : 'w';
+  const moves = [];
+
+  const slide = (dirs) => {
+    for (const [dr, dc] of dirs) {
+      let nr = r + dr;
+      let nc = c + dc;
+      while (inBounds(nr, nc)) {
+        const t = board[nr][nc];
+        if (!t) {
+          moves.push({ fr: r, fc: c, tr: nr, tc: nc });
+        } else {
+          if (t[0] === enemy) moves.push({ fr: r, fc: c, tr: nr, tc: nc });
+          break;
+        }
+        nr += dr;
+        nc += dc;
+      }
+    }
+  };
+
+  if (type === 'P') {
+    const dir = color === 'w' ? -1 : 1;
+    const startRow = color === 'w' ? 6 : 1;
+    if (inBounds(r + dir, c) && !board[r + dir][c]) {
+      moves.push({ fr: r, fc: c, tr: r + dir, tc: c });
+      if (r === startRow && !board[r + 2 * dir][c]) {
+        moves.push({ fr: r, fc: c, tr: r + 2 * dir, tc: c });
+      }
+    }
+    for (const dc of [-1, 1]) {
+      if (inBounds(r + dir, c + dc) && board[r + dir][c + dc] && board[r + dir][c + dc][0] === enemy) {
+        moves.push({ fr: r, fc: c, tr: r + dir, tc: c + dc });
+      }
+    }
+  } else if (type === 'N') {
+    for (const [dr, dc] of [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]]) {
+      const nr = r + dr;
+      const nc = c + dc;
+      if (inBounds(nr, nc) && (!board[nr][nc] || board[nr][nc][0] === enemy)) {
+        moves.push({ fr: r, fc: c, tr: nr, tc: nc });
+      }
+    }
+  } else if (type === 'B') {
+    slide([[-1, -1], [-1, 1], [1, -1], [1, 1]]);
+  } else if (type === 'R') {
+    slide([[-1, 0], [1, 0], [0, -1], [0, 1]]);
+  } else if (type === 'Q') {
+    slide([[-1, -1], [-1, 1], [1, -1], [1, 1], [-1, 0], [1, 0], [0, -1], [0, 1]]);
+  } else if (type === 'K') {
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const nr = r + dr;
+        const nc = c + dc;
+        if (inBounds(nr, nc) && (!board[nr][nc] || board[nr][nc][0] === enemy)) {
+          moves.push({ fr: r, fc: c, tr: nr, tc: nc });
+        }
+      }
+    }
+  }
+  return moves;
+}
+
+function applyChessMove(board, move) {
+  const next = cloneBoard(board);
+  let p = next[move.fr][move.fc];
+  if (p === 'wP' && move.tr === 0) p = 'wQ';
+  if (p === 'bP' && move.tr === 7) p = 'bQ';
+  next[move.tr][move.tc] = p;
+  next[move.fr][move.fc] = null;
+  return next;
+}
+
+function isKingInCheck(board, color) {
+  let kr = -1;
+  let kc = -1;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (board[r][c] === color + 'K') {
+        kr = r;
+        kc = c;
+      }
+    }
+  }
+  if (kr === -1) return true;
+  const enemy = color === 'w' ? 'b' : 'w';
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (board[r][c] && board[r][c][0] === enemy) {
+        const ms = getPseudoMoves(board, r, c);
+        if (ms.some((m) => m.tr === kr && m.tc === kc)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function getAllLegalMoves(board, color) {
+  const legal = [];
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (board[r][c] && board[r][c][0] === color) {
+        for (const m of getPseudoMoves(board, r, c)) {
+          const next = applyChessMove(board, m);
+          if (!isKingInCheck(next, color)) legal.push(m);
+        }
+      }
+    }
+  }
+  return legal;
+}
+
+function evaluateBoardForBlack(board) {
+  let score = 0;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const p = board[r][c];
+      if (!p) continue;
+      const centerBonus = (3.5 - Math.abs(3.5 - r)) * 4 + (3.5 - Math.abs(3.5 - c)) * 4;
+      const val = (PIECE_VALUE[p[1]] || 0) + centerBonus;
+      score += p[0] === 'b' ? val : -val;
+    }
+  }
+  return score;
+}
+
+function pickAiChessMove(board, difficulty) {
+  const moves = getAllLegalMoves(board, 'b');
+  if (!moves.length) return null;
+
+  if (difficulty === 'beginner') {
+    const captures = moves.filter((m) => board[m.tr][m.tc]);
+    if (captures.length && Math.random() < 0.45) {
+      return captures[Math.floor(Math.random() * captures.length)];
+    }
+    return moves[Math.floor(Math.random() * moves.length)];
+  }
+
+  let bestMove = moves[0];
+  let bestScore = -Infinity;
+  for (const m of moves) {
+    const b1 = applyChessMove(board, m);
+    let score = evaluateBoardForBlack(b1) + Math.random() * 14;
+    if (difficulty === 'pro') {
+      // 2-ply lookahead: assume white picks best reply
+      const replies = getAllLegalMoves(b1, 'w');
+      if (!replies.length) {
+        score = isKingInCheck(b1, 'w') ? 999999 : 0;
+      } else {
+        let worstForBlack = Infinity;
+        for (const rMove of replies) {
+          const s2 = evaluateBoardForBlack(applyChessMove(b1, rMove));
+          if (s2 < worstForBlack) worstForBlack = s2;
+        }
+        score = worstForBlack + Math.random() * 8;
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestMove = m;
+    }
+  }
+  return bestMove;
+}
+
+function startChessMode() {
+  let board = createInitialChessBoard();
+  let history = [];
+  let selected = null;
+  let legalForSelected = [];
+  let turn = 'w';
+  let lastMove = null;
+  let moveCount = 0;
+  let gameOver = false;
+  let aiDifficulty = state.selectedDifficulty || 'beginner';
+  let lastEnglishTip = { en: 'White moves first! Tap a piece', ru: 'Белые ходят первыми! Выберите фигуру' };
+
+  const overlay = document.getElementById('gameOverlay');
+  overlay.classList.remove('hidden');
+
+  async function finishChess(outcome, title, subtitle) {
+    gameOver = true;
+    renderChess();
+    try {
+      const res = await apiFetch('/api/modes/chess/finish', {
+        method: 'POST',
+        body: JSON.stringify({ outcome, moves: moveCount }),
+      });
+      if (outcome === 'win') {
+        SoundFX.play('win');
+        launchConfetti();
+      } else {
+        SoundFX.play('levelSwitch');
+      }
+      await loadAllData();
+      openModal(`
+        <img src="/assets/icon-chess.svg" style="width:72px;height:72px" alt="" />
+        <h2>${title}</h2>
+        <p>${subtitle}</p>
+        <div class="reward-pills">
+          <span class="reward-pill"><img src="/assets/icon-star.svg" alt="" /> +${res.reward.earnedXp} XP</span>
+          <span class="reward-pill"><img src="/assets/icon-coin.svg" alt="" /> +${res.reward.earnedCoins}</span>
+        </div>
+        <button class="btn btn-green" id="closeModalBtn">Отлично!</button>
+      `);
+      document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  function checkGameEnd(nextColor) {
+    const moves = getAllLegalMoves(board, nextColor);
+    const inCheck = isKingInCheck(board, nextColor);
+    if (!moves.length) {
+      if (inCheck) {
+        if (nextColor === 'b') {
+          finishChess('win', 'Checkmate! Вы победили!', 'Блестящий мат за ' + moveCount + ' ходов!');
+        } else {
+          finishChess('loss', 'Checkmate — Мат от Линго', 'Отличная тренировка! Попробуйте ещё раз.');
+        }
+      } else {
+        finishChess('draw', 'Stalemate — Пат (Ничья)', 'Ничья за ' + moveCount + ' ходов.');
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function renderChess() {
+    const whiteCheck = isKingInCheck(board, 'w');
+    const blackCheck = isKingInCheck(board, 'b');
+
+    let squaresHtml = '';
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const piece = board[r][c];
+        const isLight = (r + c) % 2 === 0;
+        const isSel = selected && selected.r === r && selected.c === c;
+        const isLast = lastMove && ((lastMove.fr === r && lastMove.fc === c) || (lastMove.tr === r && lastMove.tc === c));
+        const isLegalTarget = legalForSelected.some((m) => m.tr === r && m.tc === c);
+        const isKingCheckSq = (piece === 'wK' && whiteCheck) || (piece === 'bK' && blackCheck);
+
+        const cls = [
+          'chess-sq',
+          isLight ? 'light' : 'dark',
+          isSel ? 'selected' : '',
+          isLast ? 'last-move' : '',
+          isKingCheckSq ? 'in-check' : '',
+          isLegalTarget ? (piece ? 'legal-capture' : 'legal-move') : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+
+        const pieceHtml = piece
+          ? `<span class="chess-piece ${piece[0] === 'w' ? 'white' : 'black'}">${CHESS_GLYPHS[piece]}</span>`
+          : '';
+
+        squaresHtml += `<div class="${cls}" data-r="${r}" data-c="${c}">${pieceHtml}</div>`;
+      }
+    }
+
+    const statusText = gameOver
+      ? 'Партия завершена'
+      : turn === 'w'
+        ? whiteCheck
+          ? 'Шах! Ваш ход (Белые)'
+          : 'Ваш ход (Белые)'
+        : 'Линго думает...';
+
+    overlay.innerHTML = `
+      <div class="game-container">
+        <div class="game-top">
+          <button id="exitChessBtn" class="close-game-btn">✕</button>
+          <div style="flex:1;font-weight:900;font-size:15px">Шахматы с Линго</div>
+          <select id="chessDiffSel" class="select-input" style="width:auto;padding:6px 10px;font-size:12px">
+            <option value="beginner" ${aiDifficulty === 'beginner' ? 'selected' : ''}>Новичок</option>
+            <option value="intermediate" ${aiDifficulty === 'intermediate' ? 'selected' : ''}>Средний</option>
+            <option value="pro" ${aiDifficulty === 'pro' ? 'selected' : ''}>Профи</option>
+          </select>
+        </div>
+        <div class="game-body" style="padding:12px 14px;gap:11px">
+          <div class="chess-wrap">
+            <div class="chess-status-bar">
+              <span>${statusText}</span>
+              <span style="color:var(--text-muted)">Ход #${moveCount + 1}</span>
+            </div>
+            <div class="chess-board" id="chessBoard">${squaresHtml}</div>
+            <div class="chess-english-tip">
+              <span><b>${escapeHtml(lastEnglishTip.en)}</b> — ${escapeHtml(lastEnglishTip.ru)}</span>
+              <button type="button" class="speak-chip" id="speakChessWordBtn" style="padding:4px 9px">
+                <img src="/assets/icon-speak.svg" alt="" /> Озвучить
+              </button>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <button id="undoChessBtn" class="btn btn-outline btn-sm" ${history.length === 0 || gameOver ? 'disabled' : ''}>Отменить ход</button>
+              <button id="restartChessBtn" class="btn btn-blue btn-sm">Новая партия</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('exitChessBtn').addEventListener('click', () => {
+      SoundFX.play('click');
+      overlay.classList.add('hidden');
+    });
+
+    document.getElementById('chessDiffSel').addEventListener('change', (e) => {
+      aiDifficulty = e.target.value;
+      SoundFX.play('levelSwitch');
+    });
+
+    document.getElementById('speakChessWordBtn').addEventListener('click', () => {
+      speakEnglish(lastEnglishTip.en, false);
+    });
+
+    document.getElementById('undoChessBtn').addEventListener('click', () => {
+      if (!history.length || gameOver) return;
+      board = history.pop();
+      selected = null;
+      legalForSelected = [];
+      turn = 'w';
+      moveCount = Math.max(0, moveCount - 1);
+      SoundFX.play('click');
+      renderChess();
+    });
+
+    document.getElementById('restartChessBtn').addEventListener('click', () => {
+      board = createInitialChessBoard();
+      history = [];
+      selected = null;
+      legalForSelected = [];
+      turn = 'w';
+      lastMove = null;
+      moveCount = 0;
+      gameOver = false;
+      lastEnglishTip = { en: 'New Game! White moves first', ru: 'Новая партия! Белые ходят первыми' };
+      SoundFX.play('levelSwitch');
+      renderChess();
+    });
+
+    overlay.querySelectorAll('.chess-sq').forEach((sq) => {
+      sq.addEventListener('click', () => {
+        if (gameOver || turn !== 'w') return;
+        const r = Number(sq.dataset.r);
+        const c = Number(sq.dataset.c);
+        const clickedPiece = board[r][c];
+
+        // Выполнить ход на выделенную доступную клетку
+        const move = legalForSelected.find((m) => m.tr === r && m.tc === c);
+        if (move) {
+          history.push(cloneBoard(board));
+          const movedPiece = board[move.fr][move.fc];
+          const captured = board[move.tr][move.tc];
+          board = applyChessMove(board, move);
+          lastMove = move;
+          moveCount += 1;
+          selected = null;
+          legalForSelected = [];
+
+          const word = CHESS_ENGLISH[movedPiece[1]];
+          if (isKingInCheck(board, 'b')) {
+            lastEnglishTip = { en: `Check! (${word.en})`, ru: `Шах! (${word.ru})` };
+            SoundFX.play('correct', 2);
+          } else if (captured) {
+            const capWord = CHESS_ENGLISH[captured[1]];
+            lastEnglishTip = { en: `${word.en} captures ${capWord.en}`, ru: `${word.ru} забирает фигуру (${capWord.ru})` };
+            SoundFX.play('coin');
+          } else {
+            lastEnglishTip = { en: word.en, ru: word.ru };
+            SoundFX.play('click');
+          }
+
+          if (checkGameEnd('b')) return;
+
+          turn = 'b';
+          renderChess();
+
+          setTimeout(() => {
+            if (gameOver) return;
+            const aiMove = pickAiChessMove(board, aiDifficulty);
+            if (!aiMove) {
+              checkGameEnd('b');
+              return;
+            }
+            const aiCaptured = board[aiMove.tr][aiMove.tc];
+            board = applyChessMove(board, aiMove);
+            lastMove = aiMove;
+            turn = 'w';
+            SoundFX.play(aiCaptured ? 'wrong' : 'click');
+            if (!checkGameEnd('w')) renderChess();
+          }, 420);
+          return;
+        }
+
+        // Выбрать свою белую фигуру
+        if (clickedPiece && clickedPiece[0] === 'w') {
+          selected = { r, c };
+          legalForSelected = getAllLegalMoves(board, 'w').filter((m) => m.fr === r && m.fc === c);
+          const word = CHESS_ENGLISH[clickedPiece[1]];
+          lastEnglishTip = { en: word.en, ru: word.ru };
+          SoundFX.play('click');
+          renderChess();
+        } else {
+          selected = null;
+          legalForSelected = [];
+          renderChess();
+        }
+      });
+    });
+  }
+
+  renderChess();
 }
 
 /* ==================== GAME ENGINE: BLITZ (60 SEC) ==================== */

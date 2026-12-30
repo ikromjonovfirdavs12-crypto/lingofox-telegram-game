@@ -7,6 +7,7 @@ const {
   grantPurchaseItem,
   createGiftPurchase,
   claimGiftCode,
+  applyReferralBonus,
   getOrCreateUser,
 } = require('./db');
 
@@ -492,6 +493,30 @@ class TelegramBotClient {
 
       const parts = msg.text.trim().split(/\s+/);
       const startArg = parts[1] || '';
+
+      if (startArg.startsWith('ref_')) {
+        const inviterId = Number(startArg.replace('ref_', '').trim());
+        const refRes = applyReferralBonus(inviterId, msg.from.id);
+        if (refRes.applied) {
+          await this.sendLocalPhoto(
+            msg.chat.id,
+            path.join('photos', 'hero-study.jpg'),
+            `🎉 <b>Добро пожаловать в LingoFox, ${msg.from.first_name}!</b>\n\n` +
+              `Вы пришли по приглашению от <b>${refRes.inviter.first_name}</b> — вам обоим начислен <b>LingoFox PRO на 7 дней</b>!\n` +
+              `• Жизни не тратятся\n• +25% к XP\n• Открыты все скины маскота\n• 15 уроков, Блиц, Дуэли и Шахматы`,
+            {
+              reply_markup: {
+                inline_keyboard: [[{ text: 'Начать играть с PRO', web_app: { url: this.webappUrl } }]],
+              },
+            }
+          );
+          await this.sendMessage(
+            inviterId,
+            `🎁 <b>Ваш друг ${msg.from.first_name} присоединился к LingoFox по вашей ссылке!</b>\n\nВы оба получили <b>+7 дней LingoFox PRO</b>! 🎉`
+          );
+          return;
+        }
+      }
 
       if (startArg.startsWith('gift_')) {
         const giftCode = startArg.replace('gift_', '').trim();

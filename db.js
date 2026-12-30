@@ -76,6 +76,9 @@ function initDb() {
       lessons_completed INTEGER DEFAULT 0,
       blitz_best_score  INTEGER DEFAULT 0,
       duels_won         INTEGER DEFAULT 0,
+      chess_wins        INTEGER DEFAULT 0,
+      referred_by       INTEGER,
+      referrals_count   INTEGER DEFAULT 0,
       created_at        TEXT NOT NULL
     );
 
@@ -166,6 +169,7 @@ function initDb() {
 
   ensureMigrations();
   seedLessonsAndQuestions();
+  seedExtraLessons();
   upgradeLessonCoversToRealPhotos();
   seedDemoLeaderboardUsers();
 }
@@ -177,6 +181,484 @@ function ensureMigrations() {
   }
   if (!cols.includes('last_start_msg_id')) {
     db.exec('ALTER TABLE users ADD COLUMN last_start_msg_id INTEGER');
+  }
+  if (!cols.includes('referred_by')) {
+    db.exec('ALTER TABLE users ADD COLUMN referred_by INTEGER');
+  }
+  if (!cols.includes('referrals_count')) {
+    db.exec('ALTER TABLE users ADD COLUMN referrals_count INTEGER DEFAULT 0');
+  }
+  if (!cols.includes('chess_wins')) {
+    db.exec('ALTER TABLE users ADD COLUMN chess_wins INTEGER DEFAULT 0');
+  }
+}
+
+function seedExtraLessons() {
+  const existingOrders = new Set(db.prepare('SELECT order_num FROM lessons').all().map((r) => r.order_num));
+
+  const extraLessons = [
+    // ===== НОВИЧОК (A1-A2): Уроки 3, 4, 5 =====
+    {
+      level_num: 1,
+      level_title: 'Новичок • A1–A2',
+      order_num: 7,
+      title: 'Семья и дом',
+      subtitle: 'Родственники, комнаты и быт',
+      cover_url: '/assets/photos/lesson-greetings.jpg',
+      xp_reward: 65,
+      coin_reward: 30,
+      questions: [
+        {
+          prompt: 'Как переводится «My older brother»?',
+          hint: 'Член семьи',
+          options: ['Мой старший брат', 'Мой младший брат', 'Мой двоюродный брат', 'Мой лучший друг'],
+          correct_index: 0,
+          explanation: '«Older brother» — старший брат, «younger brother» — младший брат.',
+        },
+        {
+          prompt: 'Что такое «Living room»?',
+          hint: 'Комната в квартире',
+          options: ['Кухня', 'Гостиная', 'Ванная комната', 'Балкон'],
+          correct_index: 1,
+          explanation: '«Living room» — гостиная, где отдыхает вся семья.',
+        },
+        {
+          prompt: 'Выберите перевод слова «Parents»:',
+          hint: 'Мама и папа вместе',
+          options: ['Дедушка и бабушка', 'Соседи', 'Родители', 'Дети'],
+          correct_index: 2,
+          explanation: '«Parents» — родители (mother and father).',
+        },
+        {
+          prompt: 'Как сказать «Я живу в квартире»?',
+          hint: 'Простая фраза о себе',
+          options: ['I work in a shop', 'I sleep in a park', 'I go to school', 'I live in an apartment'],
+          correct_index: 3,
+          explanation: '«I live in an apartment» (или «in a flat» в Британии).',
+        },
+        {
+          prompt: 'Переведите: «Kitchen table»',
+          hint: 'Предмет мебели',
+          options: ['Кухонный стол', 'Книжный шкаф', 'Мягкий диван', 'Входная дверь'],
+          correct_index: 0,
+          explanation: '«Kitchen» — кухня, «table» — стол.',
+        },
+      ],
+    },
+    {
+      level_num: 1,
+      level_title: 'Новичок • A1–A2',
+      order_num: 8,
+      title: 'Время и дни недели',
+      subtitle: 'Расписание, часы и планы',
+      cover_url: '/assets/photos/lesson-food.jpg',
+      xp_reward: 70,
+      coin_reward: 35,
+      questions: [
+        {
+          prompt: 'Какой день недели называется «Wednesday»?',
+          hint: 'Середина рабочей недели',
+          options: ['Вторник', 'Среда', 'Четверг', 'Суббота'],
+          correct_index: 1,
+          explanation: '«Wednesday» — среда (читается как «уэнздей», буква d не произносится).',
+        },
+        {
+          prompt: 'Как спросить «Который час?»',
+          hint: 'Самый частый вопрос о времени',
+          options: ['How old are you?', 'Where is the clock?', 'What time is it?', 'When is Monday?'],
+          correct_index: 2,
+          explanation: '«What time is it?» — стандартный вопрос «Который час?».',
+        },
+        {
+          prompt: 'Что означает «Half past seven»?',
+          hint: 'Половина после семи',
+          options: ['7:30', '6:30', '7:15', '7:45'],
+          correct_index: 0,
+          explanation: '«Half past seven» буквально «половина после семи», то есть 7:30.',
+        },
+        {
+          prompt: 'Переведите: «See you tomorrow»',
+          hint: 'Прощание',
+          options: ['Увидимся вчера', 'Доброй ночи', 'Хороших выходных', 'Увидимся завтра'],
+          correct_index: 3,
+          explanation: '«Tomorrow» — завтра, «today» — сегодня, «yesterday» — вчера.',
+        },
+        {
+          prompt: 'Что такое «Weekend»?',
+          hint: 'Любимая часть недели',
+          options: ['Выходные', 'Понедельник', 'Утро', 'Обеденный перерыв'],
+          correct_index: 0,
+          explanation: '«Weekend» — выходные (суббота и воскресенье).',
+        },
+      ],
+    },
+    {
+      level_num: 1,
+      level_title: 'Новичок • A1–A2',
+      order_num: 9,
+      title: 'Покупки и одежда',
+      subtitle: 'Цены, размеры и примерочная',
+      cover_url: '/assets/photos/lesson-city.jpg',
+      xp_reward: 75,
+      coin_reward: 35,
+      questions: [
+        {
+          prompt: 'Как спросить в магазине «Сколько это стоит?»',
+          hint: 'Вопрос о цене',
+          options: ['How much is it?', 'What size is it?', 'Where is the exit?', 'Can I help you?'],
+          correct_index: 0,
+          explanation: '«How much is it?» — «Сколько это стоит?».',
+        },
+        {
+          prompt: 'Что означает «Can I try this on?»',
+          hint: 'В магазине одежды',
+          options: ['Можно оплатить картой?', 'Можно это примерить?', 'Есть ли скидка?', 'Где касса?'],
+          correct_index: 1,
+          explanation: 'Фразовый глагол «try on» означает «примерять одежду».',
+        },
+        {
+          prompt: 'Переведите слово «Discount»:',
+          hint: 'Приятное слово на ценнике',
+          options: ['Чек', 'Возврат', 'Скидка', 'Доставка'],
+          correct_index: 2,
+          explanation: '«Discount» — скидка, а «Sale» — распродажа.',
+        },
+        {
+          prompt: 'Что такое «Fitting room»?',
+          hint: 'Место с зеркалом',
+          options: ['Касса', 'Склад', 'Витрина', 'Примерочная'],
+          correct_index: 3,
+          explanation: '«Fitting room» (или «Changing room») — примерочная.',
+        },
+        {
+          prompt: 'Как сказать «Я заплачу картой»?',
+          hint: 'На кассе',
+          options: ['I will pay by card', 'I have no bag', 'It is too big', 'Give me cash'],
+          correct_index: 0,
+          explanation: '«Pay by card» — оплатить картой, «pay in cash» — наличными.',
+        },
+      ],
+    },
+
+    // ===== СРЕДНИЙ (B1-B2): Уроки 3, 4, 5 =====
+    {
+      level_num: 2,
+      level_title: 'Средний • B1–B2',
+      order_num: 10,
+      title: 'Здоровье и спорт',
+      subtitle: 'Самочувствие, врач и тренировки',
+      cover_url: '/assets/photos/lesson-greetings.jpg',
+      xp_reward: 80,
+      coin_reward: 40,
+      questions: [
+        {
+          prompt: 'Как переводится «I have a headache»?',
+          hint: 'Симптом',
+          options: ['У меня болит голова', 'У меня болит горло', 'Я выспался', 'Я иду в зал'],
+          correct_index: 0,
+          explanation: '«Head» (голова) + «ache» (боль) = головная боль.',
+        },
+        {
+          prompt: 'Что означает глагол «Work out»?',
+          hint: 'Про фитнес',
+          options: ['Уволиться', 'Тренироваться в зале', 'Работать из дома', 'Отдыхать на пляже'],
+          correct_index: 1,
+          explanation: '«To work out» — заниматься спортом / тренироваться.',
+        },
+        {
+          prompt: 'Как сказать «Мне нужно записаться к врачу»?',
+          hint: 'Слово appointment',
+          options: ['I lost my pharmacy', 'I feel great today', 'I need to make a doctor appointment', 'Take a deep breath'],
+          correct_index: 2,
+          explanation: '«Make an appointment» — записаться на приём.',
+        },
+        {
+          prompt: 'Переведите: «Stay hydrated»',
+          hint: 'Совет тренера',
+          options: ['Ложись спать раньше', 'Беги быстрее', 'Не ешь сладкое', 'Пей достаточно воды'],
+          correct_index: 3,
+          explanation: '«Stay hydrated» — поддерживать водный баланс, пить больше воды.',
+        },
+        {
+          prompt: 'Что такое «Pharmacy»?',
+          hint: 'Где покупают лекарства',
+          options: ['Аптека', 'Спортзал', 'Стадион', 'Столовая'],
+          correct_index: 0,
+          explanation: '«Pharmacy» (или «Drugstore» в США / «Chemist» в Британии) — аптека.',
+        },
+      ],
+    },
+    {
+      level_num: 2,
+      level_title: 'Средний • B1–B2',
+      order_num: 11,
+      title: 'Работа и собеседование',
+      subtitle: 'Опыт, навыки и резюме',
+      cover_url: '/assets/photos/lesson-tech.jpg',
+      xp_reward: 85,
+      coin_reward: 45,
+      questions: [
+        {
+          prompt: 'Что означает «Remote work»?',
+          hint: 'Формат занятости',
+          options: ['Ночная смена', 'Удалённая работа', 'Стажировка', 'Командировка'],
+          correct_index: 1,
+          explanation: '«Remote work» — удалённая работа (из дома или любой точки мира).',
+        },
+        {
+          prompt: 'Как переводится «Strengths and weaknesses»?',
+          hint: 'Классический вопрос HR',
+          options: ['Зарплата и бонусы', 'График и отпуск', 'Сильные и слабые стороны', 'Офис и команда'],
+          correct_index: 2,
+          explanation: '«Strengths» — сильные стороны, «weaknesses» — слабые стороны.',
+        },
+        {
+          prompt: 'Что такое «Job offer»?',
+          hint: 'Финал успешного собеседования',
+          options: ['Предложение о работе', 'Заявление об уходе', 'Тестовое задание', 'Список контактов'],
+          correct_index: 0,
+          explanation: '«Job offer» — официальное предложение о приёме на работу.',
+        },
+        {
+          prompt: 'Переведите: «Team player»',
+          hint: 'Качество сотрудника',
+          options: ['Начальник отдела', 'Фрилансер', 'Новичок', 'Командный игрок'],
+          correct_index: 3,
+          explanation: '«Team player» — человек, который умеет эффективно работать в команде.',
+        },
+        {
+          prompt: 'Что означает «I am looking forward to hearing from you»?',
+          hint: 'Вежливая концовка письма',
+          options: ['С нетерпением жду вашего ответа', 'Я передумал насчёт вакансии', 'Позвоните мне прямо сейчас', 'Отправьте мне новый ноутбук'],
+          correct_index: 0,
+          explanation: 'Стандартная деловая фраза в конце письма после собеседования.',
+        },
+      ],
+    },
+    {
+      level_num: 2,
+      level_title: 'Средний • B1–B2',
+      order_num: 12,
+      title: 'Кино, музыка и хобби',
+      subtitle: 'Обсуждаем любимые фильмы и игры',
+      cover_url: '/assets/photos/lesson-idioms.jpg',
+      xp_reward: 90,
+      coin_reward: 45,
+      questions: [
+        {
+          prompt: 'Что означает «Plot twist» в фильме?',
+          hint: 'Элемент сюжета',
+          options: ['Финальные титры', 'Неожиданный поворот сюжета', 'Главный саундтрек', 'Съёмки за кадром'],
+          correct_index: 1,
+          explanation: '«Plot twist» — неожиданный сюжетный поворот.',
+        },
+        {
+          prompt: 'Как переводится «Binge-watch a series»?',
+          hint: 'На выходных с Netflix',
+          options: ['Посмотреть трейлер', 'Выключить телевизор', 'Смотреть сериал запоем (серию за серией)', 'Написать рецензию'],
+          correct_index: 2,
+          explanation: '«Binge-watch» — смотреть несколько серий подряд без остановки.',
+        },
+        {
+          prompt: 'Что значит «It is worth watching»?',
+          hint: 'Рекомендация фильма',
+          options: ['Этот фильм стоит посмотреть', 'Фильм слишком длинный', 'Я его не понял', 'Он выйдет в следующем году'],
+          correct_index: 0,
+          explanation: 'Конструкция «worth + V-ing» означает «стоит того, чтобы...».',
+        },
+        {
+          prompt: 'Переведите: «In my spare time»',
+          hint: 'Про досуг',
+          options: ['Во время работы', 'Вчера вечером', 'Через час', 'В моё свободное время'],
+          correct_index: 3,
+          explanation: '«Spare time» (или «free time») — свободное время.',
+        },
+        {
+          prompt: 'Что такое «Catchy melody»?',
+          hint: 'Про песню',
+          options: ['Запоминающаяся мелодия', 'Очень тихая песня', 'Классический концерт', 'Сломанный динамик'],
+          correct_index: 0,
+          explanation: '«Catchy» — цепляющая, легко запоминающаяся мелодия.',
+        },
+      ],
+    },
+
+    // ===== ПРОФИ (C1): Уроки 3, 4, 5 =====
+    {
+      level_num: 3,
+      level_title: 'Профи • C1',
+      order_num: 13,
+      title: 'Переговоры и бизнес',
+      subtitle: 'Сделки, аргументы и презентации',
+      cover_url: '/assets/photos/lesson-travel.jpg',
+      xp_reward: 105,
+      coin_reward: 55,
+      questions: [
+        {
+          prompt: 'Что означает деловое выражение «Win-win situation»?',
+          hint: 'Идеальный итог переговоров',
+          options: ['Взаимовыгодное решение', 'Отказ от контракта', 'Риск потерять бюджет', 'Перенос встречи'],
+          correct_index: 0,
+          explanation: '«Win-win» — ситуация, в которой выигрывают обе стороны.',
+        },
+        {
+          prompt: 'Как переводится «Let us touch base next week»?',
+          hint: 'Бизнес-идиома',
+          options: ['Давайте отменим проект', 'Давайте созвонимся/спишемся на следующей неделе', 'Давайте подпишем договор сегодня', 'Давайте сменим офис'],
+          correct_index: 1,
+          explanation: '«Touch base» — коротко связаться, чтобы сверить статусы.',
+        },
+        {
+          prompt: 'Что значит «Think outside the box»?',
+          hint: 'О креативности',
+          options: ['Строго следовать инструкции', 'Сократить расходы', 'Мыслить нестандартно', 'Закрыть презентацию'],
+          correct_index: 2,
+          explanation: '«Think outside the box» — искать креативные, нестандартные решения.',
+        },
+        {
+          prompt: 'Переведите: «The bottom line is...»',
+          hint: 'Подведение итога',
+          options: ['В начале года...', 'По нашему старому плану...', 'На всякий случай...', 'Суть / главный итог в том, что...'],
+          correct_index: 3,
+          explanation: '«The bottom line» — ключевой вывод, суть дела (или чистая прибыль).',
+        },
+        {
+          prompt: 'Что означает «Get the ball rolling»?',
+          hint: 'Старт проекта',
+          options: ['Запустить процесс / сдвинуть дело с мёртвой точки', 'Отложить задачу на месяц', 'Подвести финансовые итоги', 'Завершить встречу'],
+          correct_index: 0,
+          explanation: '«Get the ball rolling» — начать активные действия по проекту.',
+        },
+      ],
+    },
+    {
+      level_num: 3,
+      level_title: 'Профи • C1',
+      order_num: 14,
+      title: 'Сленг и соцсети',
+      subtitle: 'Как реально говорят носители в 2026',
+      cover_url: '/assets/photos/lesson-city.jpg',
+      xp_reward: 110,
+      coin_reward: 55,
+      questions: [
+        {
+          prompt: 'Что означает сленговое «No cap»?',
+          hint: 'Популярно в TikTok и чатах',
+          options: ['Без шуток / абсолютно серьёзно', 'Без шапки', 'Слишком дорого', 'Никогда не пробовал'],
+          correct_index: 0,
+          explanation: '«No cap» = «не вру / реально, без преувеличения».',
+        },
+        {
+          prompt: 'Что значит фраза «It slaps!» о музыке или еде?',
+          hint: 'Высшая похвала',
+          options: ['Это ужасно', 'Это просто огонь / потрясающе!', 'Это слишком громко', 'Это скучно'],
+          correct_index: 1,
+          explanation: '«This song slaps!» — «Эта песня просто пушка!».',
+        },
+        {
+          prompt: 'Переведите: «To ghost someone»',
+          hint: 'В переписке',
+          options: ['Пошутить над другом', 'Подарить подписку', 'Внезапно перестать отвечать и пропасть', 'Позвать на встречу'],
+          correct_index: 2,
+          explanation: '«Ghosting» — внезапное прекращение общения без объяснений.',
+        },
+        {
+          prompt: 'Что означает аббревиатура «IMO» в чате?',
+          hint: '3 слова',
+          options: ['Я уже в пути', 'Напиши мне позже', 'Мне всё равно', 'По моему мнению (In My Opinion)'],
+          correct_index: 3,
+          explanation: 'IMO = In My Opinion («по моему мнению»), IMHO — «по моему скромному мнению».',
+        },
+        {
+          prompt: 'Что значит «Low-key» в предложении «I low-key love this game»?',
+          hint: 'Мягкое признание',
+          options: ['По правде говоря / втайне', 'Очень громко', 'Почти никогда', 'С большим трудом'],
+          correct_index: 0,
+          explanation: '«Low-key» — «на самом деле, слегка, по-тихому».',
+        },
+      ],
+    },
+    {
+      level_num: 3,
+      level_title: 'Профи • C1',
+      order_num: 15,
+      title: 'Тонкости грамматики C1',
+      subtitle: 'Инверсия, условные наклонения и нюансы',
+      cover_url: '/assets/photos/lesson-idioms.jpg',
+      xp_reward: 120,
+      coin_reward: 65,
+      questions: [
+        {
+          prompt: 'Выберите грамматически верный вариант C1: «Had I known about the traffic, ...»',
+          hint: '3-й тип условного предложения с инверсией',
+          options: ['I would have left earlier', 'I will leave earlier', 'I left earlier', 'I am leaving earlier'],
+          correct_index: 0,
+          explanation: '«Had I known...» = «If I had known...», в главной части используется «would have + V3».',
+        },
+        {
+          prompt: 'Завершите фразу с инверсией: «Not only ___ the code, but she also deployed it.»',
+          hint: 'После Not only идёт обратный порядок слов',
+          options: ['she wrote', 'did she write', 'she did write', 'wrote she'],
+          correct_index: 1,
+          explanation: 'После отрицательного наречия в начале предложения («Not only») требуется инверсия: «did she write».',
+        },
+        {
+          prompt: 'Какой предлог нужен: «I am not used ___ waking up at 5 AM»?',
+          hint: 'Конструкция be used to + V-ing',
+          options: ['for', 'with', 'to', 'at'],
+          correct_index: 2,
+          explanation: '«Be used to + герундий (-ing)» — иметь привычку к чему-либо.',
+        },
+        {
+          prompt: 'Что означает «I wish I had studied harder»?',
+          hint: 'Сожаление о прошлом',
+          options: ['Я буду учиться усерднее', 'Я учусь прямо сейчас', 'Я рад, что всё сдал', 'Жаль, что я не учился усерднее (в прошлом)'],
+          correct_index: 3,
+          explanation: '«I wish + Past Perfect (had + V3)» выражает сожаление о прошлом.',
+        },
+        {
+          prompt: 'Выберите точное значение «By the time we arrive, the train will have left»:',
+          hint: 'Future Perfect',
+          options: ['К моменту нашего приезда поезд уже уйдёт', 'Поезд уйдёт после нашего приезда', 'Поезд уходит прямо сейчас', 'Поезд опоздал вчера'],
+          correct_index: 0,
+          explanation: 'Future Perfect («will have + V3») описывает действие, которое завершится ДО определённого момента в будущем.',
+        },
+      ],
+    },
+  ];
+
+  const insertLesson = db.prepare(`
+    INSERT INTO lessons (level_num, level_title, order_num, title, subtitle, cover_url, xp_reward, coin_reward)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const insertQuestion = db.prepare(`
+    INSERT INTO questions (lesson_id, prompt, hint, options_json, correct_index, explanation)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `);
+
+  for (const lesson of extraLessons) {
+    if (existingOrders.has(lesson.order_num)) continue;
+    const info = insertLesson.run(
+      lesson.level_num,
+      lesson.level_title,
+      lesson.order_num,
+      lesson.title,
+      lesson.subtitle,
+      lesson.cover_url,
+      lesson.xp_reward,
+      lesson.coin_reward
+    );
+    const lessonId = Number(info.lastInsertRowid);
+    for (const q of lesson.questions) {
+      insertQuestion.run(
+        lessonId,
+        q.prompt,
+        q.hint || null,
+        JSON.stringify(q.options),
+        q.correct_index,
+        q.explanation
+      );
+    }
   }
 }
 
@@ -935,6 +1417,41 @@ function getUserGifts(userId) {
     .all(userId);
 }
 
+/**
+ * Реферальная программа: пригласи друга — оба получают LingoFox PRO на 7 дней!
+ */
+function applyReferralBonus(inviterId, invitedUserId) {
+  const invId = Number(inviterId);
+  const newId = Number(invitedUserId);
+  if (!invId || !newId || invId === newId) {
+    return { applied: false, reason: 'self_or_invalid' };
+  }
+
+  const inviter = db.prepare('SELECT telegram_id, first_name, username FROM users WHERE telegram_id = ?').get(invId);
+  const invited = db.prepare('SELECT telegram_id, first_name, referred_by FROM users WHERE telegram_id = ?').get(newId);
+  if (!inviter || !invited) {
+    return { applied: false, reason: 'user_not_found' };
+  }
+  if (invited.referred_by) {
+    return { applied: false, reason: 'already_referred' };
+  }
+
+  db.prepare('UPDATE users SET referred_by = ? WHERE telegram_id = ?').run(invId, newId);
+  db.prepare('UPDATE users SET referrals_count = COALESCE(referrals_count, 0) + 1 WHERE telegram_id = ?').run(invId);
+
+  const inviterProUntil = activateProForUser(invId, 7);
+  const invitedProUntil = activateProForUser(newId, 7);
+
+  return {
+    applied: true,
+    days: 7,
+    inviter,
+    invited,
+    inviterProUntil,
+    invitedProUntil,
+  };
+}
+
 module.exports = {
   db,
   initDb,
@@ -949,4 +1466,5 @@ module.exports = {
   createGiftPurchase,
   claimGiftCode,
   getUserGifts,
+  applyReferralBonus,
 };
