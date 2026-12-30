@@ -14,62 +14,20 @@ const MAX_HEARTS = 5;
 const HEART_REGEN_MINUTES = 15;
 
 const SHOP_CATALOG = {
-  hearts_refill: {
-    code: 'hearts_refill',
-    type: 'hearts',
-    title: 'Полный запас жизней',
-    description: 'Мгновенно восстанавливает 5 сердечек ❤️',
-    stars: 25,
-    coins: 100,
-    icon: '/assets/icon-heart.svg',
-  },
-  streak_freeze: {
-    code: 'streak_freeze',
-    type: 'freeze',
-    title: 'Заморозка стрика',
-    description: 'Защищает серию дней подряд, если пропустите день ❄️',
-    stars: 40,
-    coins: 150,
-    icon: '/assets/icon-freeze.svg',
-  },
   pro_30d: {
     code: 'pro_30d',
     type: 'subscription',
-    title: 'PRO подписка (30 дней)',
-    description: 'Бесконечные жизни, +25% к XP и золотой статус 👑',
-    stars: 250,
+    title: 'Подписка LingoFox PRO (30 дней)',
+    description: 'Бесконечные жизни, +25% к XP, все 3D-скины Линго и золотой статус PRO',
+    stars: 125,
     coins: null,
     icon: '/assets/icon-crown.svg',
-  },
-  skin_astronaut: {
-    code: 'skin_astronaut',
-    type: 'skin',
-    skinId: 'astronaut',
-    title: 'Скин «Космонавт»',
-    description: 'Космический 3D-скафандр для лисёнка Линго',
-    stars: 100,
-    coins: 350,
-    icon: '/assets/mascot-astronaut.jpg',
-  },
-  skin_wizard: {
-    code: 'skin_wizard',
-    type: 'skin',
-    skinId: 'wizard',
-    title: 'Скин «Маг знаний»',
-    description: 'Волшебная шляпа и золотые очки для Линго',
-    stars: 120,
-    coins: 450,
-    icon: '/assets/mascot-wizard.jpg',
-  },
-  skin_cyber: {
-    code: 'skin_cyber',
-    type: 'skin',
-    skinId: 'cyber',
-    title: 'Скин «Киберпанк»',
-    description: 'Неоновые очки и футуристичный стиль Линго',
-    stars: 150,
-    coins: 600,
-    icon: '/assets/mascot-cyber.jpg',
+    perks: [
+      'Бесконечные сердечки (жизни не тратятся)',
+      '+25% бонус к XP за каждый урок и блиц',
+      'Доступ ко всем 3D-скинам маскота (Космонавт, Маг, Киберпанк)',
+      'Золотой значок PRO в Изумрудной лиге',
+    ],
   },
 };
 
@@ -810,6 +768,13 @@ function grantPurchaseItem(userId, itemCode, currency, amount, chargeId = null) 
       MAX_HEARTS,
       userId
     );
+    for (const skinId of ['astronaut', 'wizard', 'cyber']) {
+      db.prepare('INSERT OR IGNORE INTO user_skins (user_id, skin_id, unlocked_at) VALUES (?, ?, ?)').run(
+        userId,
+        skinId,
+        now
+      );
+    }
   } else if (item.type === 'skin') {
     db.prepare('INSERT OR IGNORE INTO user_skins (user_id, skin_id, unlocked_at) VALUES (?, ?, ?)').run(
       userId,

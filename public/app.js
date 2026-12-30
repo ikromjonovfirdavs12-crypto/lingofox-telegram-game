@@ -711,63 +711,53 @@ function renderLeaderboardTab() {
   `;
 }
 
-/* ==================== TAB 4: SHOP (TELEGRAM STARS + COINS) ==================== */
+/* ==================== TAB 4: SHOP (SINGLE PRO SUBSCRIPTION 125 STARS) ==================== */
 function renderShopTab() {
   const u = state.user;
-  const itemsHtml = state.shopItems
-    .map((item) => {
-      const ownedSkin = item.type === 'skin' && u.unlocked_skins.includes(item.skinId);
-      const starsBtn = ownedSkin
-        ? `<button class="btn btn-outline btn-sm" disabled>Уже в коллекции</button>`
-        : `<button class="btn btn-stars btn-sm buy-stars-btn" data-code="${item.code}">
-             <img src="/assets/icon-star.svg" class="btn-icon" alt="" /> ${item.stars} Stars
-           </button>`;
+  const item = state.shopItems[0];
+  if (!item) return;
 
-      const coinsBtn =
-        item.coins && !ownedSkin
-          ? `<button class="btn btn-outline btn-sm buy-coins-btn" data-code="${item.code}">
-               <img src="/assets/icon-coin.svg" class="btn-icon" alt="" /> ${item.coins}
-             </button>`
-          : '';
-
-      return `
-        <div class="card shop-item">
-          <div class="shop-item-head">
-            <img src="${escapeHtml(item.icon)}" alt="" class="shop-item-icon" />
-            <div class="shop-item-info">
-              <h3>${escapeHtml(item.title)}</h3>
-              <p>${escapeHtml(item.description)}</p>
-            </div>
-          </div>
-          <div class="shop-actions ${coinsBtn ? '' : 'single'}">
-            ${starsBtn}
-            ${coinsBtn}
-          </div>
-        </div>
-      `;
-    })
+  const perksHtml = (item.perks || [])
+    .map(
+      (perk) => `
+      <div style="display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:800;padding:6px 0">
+        <img src="/assets/icon-check.svg" style="width:18px;height:18px;background:var(--green);border-radius:50%;padding:3px;flex-shrink:0" alt="" />
+        <span>${escapeHtml(perk)}</span>
+      </div>
+    `
+    )
     .join('');
 
   const main = document.getElementById('mainContent');
   main.innerHTML = `
-    <h2 class="section-title"><img src="/assets/nav-shop.svg" class="title-icon" alt="" /> Магазин LingoFox</h2>
-    <div class="card" style="background:var(--blue-soft);border-color:#7dd3fc">
-      <div style="font-size:13px;font-weight:700;line-height:1.45">
-        <b>Оплата Telegram Stars (XTR):</b> ${
-          state.config.demo_mode
-            ? 'демо-симулятор для браузера. Внутри Telegram открывается нативное окно оплаты Stars!'
-            : 'подключена настоящая оплата внутри Telegram в 1 клик!'
-        }
+    <h2 class="section-title"><img src="/assets/icon-crown.svg" class="title-icon" alt="" /> LingoFox PRO</h2>
+
+    <div class="card" style="background:linear-gradient(180deg,#fffbeb 0%,#ffffff 55%);border-color:#f59e0b;border-bottom-color:#d97706;padding:20px 18px">
+      <div style="text-align:center;margin-bottom:14px">
+        <img src="/assets/icon-crown.svg" style="width:68px;height:68px;margin-bottom:6px" alt="PRO" />
+        <h3 style="margin:0 0 4px;font-size:21px;font-weight:900">${escapeHtml(item.title)}</h3>
+        <p style="margin:0;font-size:13px;font-weight:700;color:var(--text-muted)">
+          ${
+            u.is_pro
+              ? `Подписка активна до <b>${new Date(u.pro_until).toLocaleDateString('ru-RU')}</b> — можно продлить ещё на 30 дней`
+              : 'Всё включено в одной подписке на 30 дней'
+          }
+        </p>
       </div>
+
+      <div style="background:var(--surface);border:2px solid #fde68a;border-radius:16px;padding:10px 14px;margin-bottom:16px">
+        ${perksHtml}
+      </div>
+
+      <button class="btn btn-stars buy-stars-btn" data-code="${item.code}" style="font-size:16px;padding:15px 18px">
+        <img src="/assets/icon-star.svg" class="btn-icon" alt="" />
+        ${u.is_pro ? `Продлить PRO (+30 дней) — ${item.stars} Stars` : `Оформить PRO — ${item.stars} Stars`}
+      </button>
     </div>
-    <div class="shop-grid">${itemsHtml}</div>
   `;
 
   main.querySelectorAll('.buy-stars-btn').forEach((btn) => {
     btn.addEventListener('click', () => handleStarsPurchase(btn.dataset.code));
-  });
-  main.querySelectorAll('.buy-coins-btn').forEach((btn) => {
-    btn.addEventListener('click', () => handleCoinsPurchase(btn.dataset.code));
   });
 }
 
