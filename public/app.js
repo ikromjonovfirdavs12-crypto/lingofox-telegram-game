@@ -1271,6 +1271,35 @@ async function startMistakesMode() {
   }
 }
 
+const QTYPE_LABELS = {
+  choice: 'Выбор перевода',
+  word_bank: 'Собери фразу',
+  fill_blank: 'Пропуск слова',
+  match_pairs: 'Найди пару',
+  listening: 'Аудирование',
+  dialogue: 'Мини-диалог',
+  fix_error: 'Исправь ошибку',
+  free_text: 'Свободный перевод',
+  speak: 'Голосовой ответ',
+};
+
+function renderTextWithWordHints(text, wordHints) {
+  if (!text) return '';
+  if (!wordHints || !Object.keys(wordHints).length) return escapeHtml(text);
+  const keys = Object.keys(wordHints);
+  return text
+    .split(/(\s+)/)
+    .map((part) => {
+      const clean = part.replace(/[^A-Za-z'-]/g, '');
+      const matchedKey = keys.find((k) => k.toLowerCase() === clean.toLowerCase());
+      if (matchedKey) {
+        return `<span class="word-hint-token" data-word="${escapeHtml(clean)}" data-tr="${escapeHtml(wordHints[matchedKey])}">${escapeHtml(part)}</span>`;
+      }
+      return escapeHtml(part);
+    })
+    .join('');
+}
+
 function runQuizSession({ mode, lesson, questions }) {
   let idx = 0;
   let correctCount = 0;
@@ -1280,13 +1309,339 @@ function runQuizSession({ mode, lesson, questions }) {
   const overlay = document.getElementById('gameOverlay');
   overlay.classList.remove('hidden');
 
+  function showFeedback(res, q) {
+    state.user.hearts = res.hearts;
+    const hEl = document.getElementById('gameHearts');
+    if (hEl) hEl.textContent = res.is_pro ? 'PRO' : res.hearts;
+
+    const mascot = document.getElementById('quizMascot');
+    if (res.correct) {
+      correctCount += 1;
+      combo += 1;
+      if (mascot) mascot.classList.add('happy');
+      SoundFX.play('correct', combo);
+      haptic('success');
+    } else {
+      combo = 0;
+      if (mascot) mascot.classList.add('sad');
+      SoundFX.play('wrong');
+      haptic('error');
+    }
+
+    const outOfHearts = mode === 'lesson' && !res.is_pro && res.hearts <= 0;
+    const title = res.correct
+      ? res.almost
+        ? 'Засчитано! (небольшая опечатка / пропуск)'
+        : combo >= 3
+          ? `Супер! Серия x${combo}`
+          : 'Верно! Отличная работа'
+      : 'Не совсем так';
+
+    const answerHint = !res.correct && res.correct_display
+      ? `<div style="margin-bottom:5px;font-weight:900;font-size:13.5px">Правильный ответ: <u>${escapeHtml(res.correct_display)}</u></div>`
+      : res.almost && res.correct_display
+        ? `<div style="margin-bottom:5px;font-weight:800;font-size:13px">Идеальный вариант: <b>${escapeHtml(res.correct_display)}</b></div>`
+        : '';
+
+    const slot = document.getElementById('feedbackSlot');
+    slot.innerHTML = `
+      <div class="feedback-drawer ${res.correct ? 'correct' : 'wrong'}">
+        <div class="feedback-title">${title}</div>
+        ${answerHint}
+        <p class="feedback-text">${escapeHtml(res.explanation || q.explanation || '')}</p>
+        <button id="nextStepBtn" class="btn ${res.correct ? 'btn-green' : 'btn-orange'}">
+          ${outOfHearts ? 'Жизни закончились' : idx + 1 < questions.length ? 'Далее →' : 'Завершить урок'}
+        </button>
+      </div>
+    `;
+
+    document.getElementById('nextStepBtn').addEventListener('click', async () => {
+      SoundFX.play('click');
+      if (outOfHearts) {
+        overlay.classList.add('hidden');
+        await loadAllData();
+        openModal(`
+          <img src="/assets/icon-heart.svg" style="width:68px;height:68px" alt="" />
+          <h2>Закончились жизни!</h2>
+          <p>Восстановите сердечки в магазине с подпиской PRO или пройдите «Тренировку ошибок», чтобы получить +1 сердечко бесплатно.</p>
+          <button class="btn btn-stars" id="goShopFromHearts">
+            <img src="/assets/icon-star.svg" class="btn-icon" alt="" /> Оформить PRO
+          </button>
+          <button class="btn btn-outline" style="margin-top:8px" id="closeModalBtn">Позже</button>
+        `);
+        document.getElementById('goShopFromHearts').addEventListener('click', () => {
+          closeModal();
+          state.activeTab = 'shop';
+          renderCurrentTab();
+        });
+        document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+        return;
+      }
+
+      idx += 1;
+      if (idx < questions.length) {
+        renderQuestion();
+      } else {
+        overlay.classList.add('hidden');
+        await finishQuizSession({ mode, lesson, correctCount, totalCount: questions.length });
+      }
+    });
+  }
+
+  async function submitAnswer(q, payload) {
+    if (answered) return null;
+    answered = true;
+    try {
+      const res = await apiFetch('/api/answer', {
+        method: 'POST',
+        body: JSON.stringify({
+          question_id: q.id,
+          q_type: q.q_type || 'choice',
+          mode,
+          is_review: Boolean(q.is_review),
+          ...payload,
+        }),
+      });
+      showFeedback(res, q);
+      return res;
+    } catch (err) {
+      answered = false;
+      showToast(err.message, 'error');
+      return null;
+    }
+  }
+
+  function wireWordHints(container) {
+    const popSlot = container.querySelector('#wordHintPopoverSlot');
+    if (!popSlot) return;
+    container.querySelectorAll('.word-hint-token').forEach((tok) => {
+      tok.addEventListener('click', () => {
+        container.querySelectorAll('.word-hint-token').forEach((t) => t.classList.remove('active'));
+        tok.classList.add('active');
+        SoundFX.play('click');
+        popSlot.innerHTML = `<div class="word-hint-popover">«${escapeHtml(tok.dataset.word)}» — ${escapeHtml(tok.dataset.tr)}</div>`;
+      });
+    });
+  }
+
   function renderQuestion() {
     answered = false;
     const q = questions[idx];
+    const qType = q.q_type || 'choice';
+    const meta = q.meta || {};
     const progressPct = Math.round((idx / questions.length) * 100);
     const letters = ['A', 'B', 'C', 'D'];
     const heartsDisplay = state.user.is_pro ? 'PRO' : state.user.hearts;
-    const engPhrase = extractEnglishPhrase(q);
+    const engPhrase = meta.phrase_en || meta.audio_text || meta.target_en || extractEnglishPhrase(q);
+
+    let exerciseHtml = '';
+
+    if (qType === 'word_bank') {
+      const bank = meta.bank_words || q.options || [];
+      exerciseHtml = `
+        <div class="mascot-dialogue">
+          <img id="quizMascot" src="${escapeHtml(getMascotUrl(state.user))}" alt="Линго" />
+          <div class="speech-bubble">
+            <h3>${escapeHtml(q.prompt)}</h3>
+            ${q.hint ? `<small>Подсказка: ${escapeHtml(q.hint)}</small>` : ''}
+          </div>
+        </div>
+        <div id="wordTray" class="word-tray"><span style="color:var(--text-muted);font-size:13px;font-weight:700">Нажимайте слова ниже по порядку...</span></div>
+        <div id="wordBankPool" class="word-bank-pool">
+          ${bank.map((w, i) => `<button type="button" class="word-chip" data-bank-idx="${i}" data-word="${escapeHtml(w)}">${escapeHtml(w)}</button>`).join('')}
+        </div>
+        <button id="checkWordBankBtn" class="btn btn-green" disabled>Проверить фразу</button>
+      `;
+    } else if (qType === 'fill_blank') {
+      const before = renderTextWithWordHints(meta.sentence_before || '', meta.word_hints);
+      const after = renderTextWithWordHints(meta.sentence_after || '', meta.word_hints);
+      exerciseHtml = `
+        <div class="mascot-dialogue">
+          <img id="quizMascot" src="${escapeHtml(getMascotUrl(state.user))}" alt="Линго" />
+          <div class="speech-bubble">
+            <h3>Вставьте пропущенное слово</h3>
+            ${q.hint ? `<small>Подсказка: ${escapeHtml(q.hint)}</small>` : ''}
+          </div>
+        </div>
+        <div class="blank-card">
+          ${before}<span id="blankSlot" class="blank-slot">____</span>${after}
+          <div id="wordHintPopoverSlot"></div>
+        </div>
+        <div class="options-list">
+          ${q.options.map((opt, i) => `
+            <button class="option-btn" data-index="${i}">
+              <span class="option-letter">${letters[i] || i + 1}</span>
+              <span>${escapeHtml(opt)}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    } else if (qType === 'match_pairs') {
+      const pairs = meta.pairs || [];
+      const leftItems = pairs.map((p, i) => ({ id: i, text: p[0] }));
+      const rightItems = pairs.map((p, i) => ({ id: i, text: p[1] })).sort(() => Math.random() - 0.5);
+      exerciseHtml = `
+        <div class="mascot-dialogue">
+          <img id="quizMascot" src="${escapeHtml(getMascotUrl(state.user))}" alt="Линго" />
+          <div class="speech-bubble">
+            <h3>${escapeHtml(q.prompt)}</h3>
+            <small>Соедините все ${pairs.length} пары — нажмите слово слева, затем перевод справа</small>
+          </div>
+        </div>
+        <div class="match-grid">
+          <div class="match-col">
+            ${leftItems.map((it) => `<button type="button" class="match-btn" data-side="L" data-pair-id="${it.id}">${escapeHtml(it.text)}</button>`).join('')}
+          </div>
+          <div class="match-col">
+            ${rightItems.map((it) => `<button type="button" class="match-btn" data-side="R" data-pair-id="${it.id}">${escapeHtml(it.text)}</button>`).join('')}
+          </div>
+        </div>
+      `;
+    } else if (qType === 'listening') {
+      exerciseHtml = `
+        <div class="mascot-dialogue">
+          <img id="quizMascot" src="${escapeHtml(getMascotUrl(state.user))}" alt="Линго" />
+          <div class="speech-bubble">
+            <h3>${escapeHtml(q.prompt)}</h3>
+            ${q.hint ? `<small>${escapeHtml(q.hint)}</small>` : ''}
+          </div>
+        </div>
+        <div class="listen-hero">
+          <button type="button" class="listen-big-btn" id="listenBigBtn" title="Послушать">
+            <img src="/assets/icon-speak.svg" alt="Слушать" />
+          </button>
+          <button type="button" class="speak-chip" id="listenSlowBtn" style="padding:10px 14px;font-size:13px">
+            0.7x Медленно
+          </button>
+        </div>
+        <div class="options-list">
+          ${q.options.map((opt, i) => `
+            <button class="option-btn" data-index="${i}">
+              <span class="option-letter">${letters[i] || i + 1}</span>
+              <span>${escapeHtml(opt)}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    } else if (qType === 'dialogue') {
+      const line = (meta.lines && meta.lines[0]) || { en: q.prompt, ru: '' };
+      exerciseHtml = `
+        <div class="mascot-dialogue">
+          <img id="quizMascot" src="${escapeHtml(getMascotUrl(state.user))}" alt="Линго" />
+          <div class="dialogue-box" style="flex:1">
+            <div class="dialogue-speaker">${escapeHtml(meta.speaker || 'Собеседник')}</div>
+            <div class="dialogue-line-en">${renderTextWithWordHints(line.en, meta.word_hints)}</div>
+            ${line.ru ? `<div class="dialogue-line-ru">${escapeHtml(line.ru)}</div>` : ''}
+            <div id="wordHintPopoverSlot"></div>
+            <div class="speak-bar">
+              <button type="button" class="speak-chip" id="speakDialogueBtn">
+                <img src="/assets/icon-speak.svg" alt="" /> Послушать реплику
+              </button>
+            </div>
+          </div>
+        </div>
+        <div style="font-size:13px;font-weight:900;color:var(--text-muted)">Выберите ваш ответ в диалоге:</div>
+        <div class="options-list">
+          ${q.options.map((opt, i) => `
+            <button class="option-btn" data-index="${i}">
+              <span class="option-letter">${letters[i] || i + 1}</span>
+              <span>${escapeHtml(opt)}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    } else if (qType === 'fix_error') {
+      const tokens = meta.tokens || [];
+      const fixOpts = meta.fix_options || q.options || [];
+      exerciseHtml = `
+        <div class="mascot-dialogue">
+          <img id="quizMascot" src="${escapeHtml(getMascotUrl(state.user))}" alt="Линго" />
+          <div class="speech-bubble">
+            <h3>${escapeHtml(q.prompt)}</h3>
+            <small>Шаг 1: нажмите на слово с ошибкой. Шаг 2: выберите исправление.</small>
+          </div>
+        </div>
+        <div class="error-tokens" id="errorTokens">
+          ${tokens.map((t, i) => `<button type="button" class="error-token-btn" data-tok-idx="${i}">${escapeHtml(t)}</button>`).join('')}
+        </div>
+        <div id="fixChoiceBlock" class="hidden">
+          <div style="font-size:13px;font-weight:900;color:var(--text-muted);margin-bottom:8px">На какое слово заменить?</div>
+          <div class="options-list">
+            ${fixOpts.map((f, i) => `
+              <button type="button" class="option-btn fix-opt-btn" data-fix="${escapeHtml(f)}">
+                <span class="option-letter">${i + 1}</span>
+                <span>${escapeHtml(f)}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    } else if (qType === 'free_text') {
+      exerciseHtml = `
+        <div class="mascot-dialogue">
+          <img id="quizMascot" src="${escapeHtml(getMascotUrl(state.user))}" alt="Линго" />
+          <div class="speech-bubble">
+            <h3>${escapeHtml(q.prompt)}</h3>
+            ${q.hint ? `<small>${escapeHtml(q.hint)}</small>` : ''}
+          </div>
+        </div>
+        <textarea id="freeTextInput" class="free-text-area" placeholder="Напечатайте перевод здесь..."></textarea>
+        <button id="checkFreeTextBtn" class="btn btn-green">Проверить перевод</button>
+      `;
+    } else if (qType === 'speak') {
+      const targetEn = meta.target_en || q.options[0] || '';
+      exerciseHtml = `
+        <div class="mascot-dialogue">
+          <img id="quizMascot" src="${escapeHtml(getMascotUrl(state.user))}" alt="Линго" />
+          <div class="speech-bubble">
+            <h3>${escapeHtml(q.prompt)}</h3>
+            <small>${escapeHtml(meta.translation_ru || '')}</small>
+          </div>
+        </div>
+        <div class="speak-mic-card">
+          <div style="font-size:19px;font-weight:900;color:var(--text)">«${escapeHtml(targetEn)}»</div>
+          <div class="speak-bar" style="justify-content:center">
+            <button type="button" class="speak-chip" id="speakModelNormal">
+              <img src="/assets/icon-speak.svg" alt="" /> Послушать образец
+            </button>
+            <button type="button" class="speak-chip" id="speakModelSlow">0.7x Медленно</button>
+          </div>
+          <button type="button" id="recordMicBtn" class="mic-btn">🎙️ Нажать и произнести вслух</button>
+          <div id="speechHeardText" style="font-size:12.5px;font-weight:800;color:var(--text-muted)"></div>
+          <button type="button" id="skipSpeakBtn" class="btn btn-outline btn-sm">Не могу говорить сейчас (пропустить)</button>
+        </div>
+      `;
+    } else {
+      // choice (Выбор перевода + контекстные подсказки + озвучка)
+      exerciseHtml = `
+        <div class="mascot-dialogue">
+          <img id="quizMascot" src="${escapeHtml(getMascotUrl(state.user))}" alt="Линго" />
+          <div class="speech-bubble">
+            <h3>${escapeHtml(q.prompt)}</h3>
+            ${meta.phrase_en && meta.word_hints ? `<div class="hint-sentence">${renderTextWithWordHints(meta.phrase_en, meta.word_hints)}</div><div id="wordHintPopoverSlot"></div>` : ''}
+            ${q.hint ? `<small>Подсказка: ${escapeHtml(q.hint)}</small>` : ''}
+            ${
+              engPhrase
+                ? `<div class="speak-bar">
+                     <button type="button" class="speak-chip" id="speakNormalBtn">
+                       <img src="/assets/icon-speak.svg" alt="" /> Озвучить
+                     </button>
+                     <button type="button" class="speak-chip" id="speakSlowBtn">0.7x Медленно</button>
+                   </div>`
+                : ''
+            }
+          </div>
+        </div>
+        <div class="options-list">
+          ${q.options.map((opt, i) => `
+            <button class="option-btn" data-index="${i}">
+              <span class="option-letter">${letters[i] || i + 1}</span>
+              <span>${escapeHtml(opt)}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    }
 
     overlay.innerHTML = `
       <div class="game-container">
@@ -1299,47 +1654,17 @@ function runQuizSession({ mode, lesson, questions }) {
           </div>
         </div>
         <div class="game-body">
-          <div style="font-size:12px;font-weight:900;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px">
-            ${escapeHtml(lesson.title)} • Вопрос ${idx + 1} из ${questions.length}
+          <div class="q-type-row">
+            <span class="q-type-badge">${QTYPE_LABELS[qType] || 'Задание'} • ${idx + 1}/${questions.length}</span>
+            ${q.is_review ? '<span class="q-review-badge">Повтор сложного слова</span>' : ''}
           </div>
-          <div class="mascot-dialogue">
-            <img id="quizMascot" src="${escapeHtml(getMascotUrl(state.user))}" alt="Линго" />
-            <div class="speech-bubble">
-              <h3>${escapeHtml(q.prompt)}</h3>
-              ${q.hint ? `<small>Подсказка: ${escapeHtml(q.hint)}</small>` : ''}
-              ${
-                engPhrase
-                  ? `<div class="speak-bar">
-                       <button type="button" class="speak-chip" id="speakNormalBtn">
-                         <img src="/assets/icon-speak.svg" alt="" /> Озвучить
-                       </button>
-                       <button type="button" class="speak-chip" id="speakSlowBtn">0.7x Медленно</button>
-                     </div>`
-                  : ''
-              }
-            </div>
-          </div>
-          <div class="options-list">
-            ${q.options
-              .map(
-                (opt, i) => `
-                <button class="option-btn" data-index="${i}">
-                  <span class="option-letter">${letters[i] || i + 1}</span>
-                  <span>${escapeHtml(opt)}</span>
-                </button>
-              `
-              )
-              .join('')}
-          </div>
+          ${exerciseHtml}
         </div>
         <div id="feedbackSlot"></div>
       </div>
     `;
 
-    if (engPhrase) {
-      document.getElementById('speakNormalBtn').addEventListener('click', () => speakEnglish(engPhrase, false));
-      document.getElementById('speakSlowBtn').addEventListener('click', () => speakEnglish(engPhrase, true));
-    }
+    wireWordHints(overlay);
 
     document.getElementById('exitGameBtn').addEventListener('click', () => {
       SoundFX.play('click');
@@ -1347,89 +1672,235 @@ function runQuizSession({ mode, lesson, questions }) {
       loadAllData();
     });
 
-    overlay.querySelectorAll('.option-btn').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        if (answered) return;
-        answered = true;
-        const selectedIndex = Number(btn.dataset.index);
+    // === Обработчики для каждого типа задания ===
+    if (qType === 'word_bank') {
+      const chosen = [];
+      const trayEl = document.getElementById('wordTray');
+      const checkBtn = document.getElementById('checkWordBankBtn');
 
-        try {
-          const res = await apiFetch('/api/answer', {
-            method: 'POST',
-            body: JSON.stringify({ question_id: q.id, selected_index: selectedIndex, mode }),
-          });
-
-          state.user.hearts = res.hearts;
-          document.getElementById('gameHearts').textContent = res.is_pro ? 'PRO' : res.hearts;
-
-          const mascot = document.getElementById('quizMascot');
-          overlay.querySelectorAll('.option-btn').forEach((b, i) => {
-            b.disabled = true;
-            if (i === res.correct_index) b.classList.add('correct');
-            if (i === selectedIndex && !res.correct) b.classList.add('wrong');
-          });
-
-          if (res.correct) {
-            correctCount += 1;
-            combo += 1;
-            mascot.classList.add('happy');
-            SoundFX.play('correct', combo);
-            haptic('success');
-          } else {
-            combo = 0;
-            mascot.classList.add('sad');
-            SoundFX.play('wrong');
-            haptic('error');
-          }
-
-          const outOfHearts = mode === 'lesson' && !res.is_pro && res.hearts <= 0;
-          const slot = document.getElementById('feedbackSlot');
-          slot.innerHTML = `
-            <div class="feedback-drawer ${res.correct ? 'correct' : 'wrong'}">
-              <div class="feedback-title">${res.correct ? (combo >= 3 ? `Верно! Серия x${combo}` : 'Верно! Отличная работа') : 'Не совсем так'}</div>
-              <p class="feedback-text">${escapeHtml(res.explanation)}</p>
-              <button id="nextStepBtn" class="btn ${res.correct ? 'btn-green' : 'btn-orange'}">
-                ${outOfHearts ? 'Жизни закончились' : idx + 1 < questions.length ? 'Далее →' : 'Завершить урок'}
-              </button>
-            </div>
-          `;
-
-          document.getElementById('nextStepBtn').addEventListener('click', async () => {
+      function renderTray() {
+        if (!chosen.length) {
+          trayEl.innerHTML = '<span style="color:var(--text-muted);font-size:13px;font-weight:700">Нажимайте слова ниже по порядку...</span>';
+          checkBtn.disabled = true;
+          return;
+        }
+        checkBtn.disabled = false;
+        trayEl.innerHTML = chosen
+          .map((item, pos) => `<button type="button" class="word-chip in-tray" data-pos="${pos}">${escapeHtml(item.word)}</button>`)
+          .join('');
+        trayEl.querySelectorAll('.in-tray').forEach((b) => {
+          b.addEventListener('click', () => {
+            if (answered) return;
+            const pos = Number(b.dataset.pos);
+            const removed = chosen.splice(pos, 1)[0];
+            const orig = overlay.querySelector(`.word-chip[data-bank-idx="${removed.bankIdx}"]`);
+            if (orig) orig.classList.remove('used');
             SoundFX.play('click');
-            if (outOfHearts) {
-              overlay.classList.add('hidden');
-              await loadAllData();
-              openModal(`
-                <img src="/assets/icon-heart.svg" style="width:68px;height:68px" alt="" />
-                <h2>Закончились жизни!</h2>
-                <p>Восстановите сердечки в магазине за Telegram Stars или монеты, либо пройдите «Тренировку ошибок», чтобы получить +1 сердечко бесплатно.</p>
-                <button class="btn btn-stars" id="goShopFromHearts">
-                  <img src="/assets/icon-star.svg" class="btn-icon" alt="" /> Перейти в магазин
-                </button>
-                <button class="btn btn-outline" style="margin-top:8px" id="closeModalBtn">Позже</button>
-              `);
-              document.getElementById('goShopFromHearts').addEventListener('click', () => {
-                closeModal();
-                state.activeTab = 'shop';
-                renderCurrentTab();
-              });
-              document.getElementById('closeModalBtn').addEventListener('click', closeModal);
-              return;
-            }
-
-            idx += 1;
-            if (idx < questions.length) {
-              renderQuestion();
-            } else {
-              overlay.classList.add('hidden');
-              await finishQuizSession({ mode, lesson, correctCount, totalCount: questions.length });
-            }
+            renderTray();
           });
-        } catch (err) {
-          showToast(err.message, 'error');
+        });
+      }
+
+      overlay.querySelectorAll('#wordBankPool .word-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          if (answered || chip.classList.contains('used')) return;
+          chip.classList.add('used');
+          chosen.push({ bankIdx: chip.dataset.bankIdx, word: chip.dataset.word });
+          SoundFX.play('click');
+          renderTray();
+        });
+      });
+
+      checkBtn.addEventListener('click', () => {
+        if (answered || !chosen.length) return;
+        checkBtn.disabled = true;
+        submitAnswer(q, { selected_words: chosen.map((c) => c.word) });
+      });
+    } else if (qType === 'match_pairs') {
+      let pickedL = null;
+      let pickedR = null;
+      let matchedCount = 0;
+      const totalPairs = (meta.pairs || []).length;
+
+      function tryMatch() {
+        if (!pickedL || !pickedR) return;
+        if (pickedL.dataset.pairId === pickedR.dataset.pairId) {
+          pickedL.classList.remove('selected');
+          pickedR.classList.remove('selected');
+          pickedL.classList.add('matched');
+          pickedR.classList.add('matched');
+          matchedCount += 1;
+          SoundFX.play('correct', matchedCount);
+          pickedL = null;
+          pickedR = null;
+          if (matchedCount >= totalPairs) {
+            submitAnswer(q, { matched_all: true });
+          }
+        } else {
+          const a = pickedL;
+          const b = pickedR;
+          pickedL = null;
+          pickedR = null;
+          a.classList.remove('selected');
+          b.classList.remove('selected');
+          a.classList.add('shake-wrong');
+          b.classList.add('shake-wrong');
+          SoundFX.play('wrong');
+          setTimeout(() => {
+            a.classList.remove('shake-wrong');
+            b.classList.remove('shake-wrong');
+          }, 420);
+        }
+      }
+
+      overlay.querySelectorAll('.match-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (answered || btn.classList.contains('matched')) return;
+          SoundFX.play('click');
+          if (btn.dataset.side === 'L') {
+            if (pickedL) pickedL.classList.remove('selected');
+            pickedL = btn;
+            btn.classList.add('selected');
+          } else {
+            if (pickedR) pickedR.classList.remove('selected');
+            pickedR = btn;
+            btn.classList.add('selected');
+          }
+          tryMatch();
+        });
+      });
+    } else if (qType === 'fix_error') {
+      let pickedTokIdx = null;
+      const fixBlock = document.getElementById('fixChoiceBlock');
+
+      overlay.querySelectorAll('.error-token-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (answered) return;
+          overlay.querySelectorAll('.error-token-btn').forEach((b) => b.classList.remove('picked'));
+          btn.classList.add('picked');
+          pickedTokIdx = Number(btn.dataset.tokIdx);
+          fixBlock.classList.remove('hidden');
+          SoundFX.play('click');
+        });
+      });
+
+      overlay.querySelectorAll('.fix-opt-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (answered || pickedTokIdx === null) return;
+          overlay.querySelectorAll('.fix-opt-btn').forEach((b) => (b.disabled = true));
+          const res = await submitAnswer(q, { wrong_index: pickedTokIdx, selected_fix: btn.dataset.fix });
+          if (res) {
+            btn.classList.add(res.correct ? 'correct' : 'wrong');
+          }
+        });
+      });
+    } else if (qType === 'free_text') {
+      const input = document.getElementById('freeTextInput');
+      const btn = document.getElementById('checkFreeTextBtn');
+      const doSubmit = () => {
+        if (answered) return;
+        const val = (input.value || '').trim();
+        if (!val) {
+          showToast('Напечатайте перевод', 'error');
+          return;
+        }
+        btn.disabled = true;
+        input.disabled = true;
+        submitAnswer(q, { text_answer: val });
+      };
+      btn.addEventListener('click', doSubmit);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          doSubmit();
         }
       });
-    });
+    } else if (qType === 'speak') {
+      const targetEn = meta.target_en || q.options[0] || '';
+      document.getElementById('speakModelNormal').addEventListener('click', () => speakEnglish(targetEn, false));
+      document.getElementById('speakModelSlow').addEventListener('click', () => speakEnglish(targetEn, true));
+      document.getElementById('skipSpeakBtn').addEventListener('click', () => {
+        submitAnswer(q, { skipped: true });
+      });
+
+      const micBtn = document.getElementById('recordMicBtn');
+      const heardEl = document.getElementById('speechHeardText');
+      micBtn.addEventListener('click', () => {
+        if (answered) return;
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) {
+          heardEl.textContent = 'Распознавание голоса не поддерживается в этом браузере — нажмите «Пропустить» или проверьте на телефоне.';
+          showToast('Микрофон недоступен в этом WebView — можно пропустить без потери жизней', 'info');
+          return;
+        }
+        try {
+          const rec = new SpeechRec();
+          rec.lang = 'en-US';
+          rec.interimResults = false;
+          rec.maxAlternatives = 2;
+          micBtn.classList.add('recording');
+          micBtn.textContent = '🔴 Слушаю... говорите по-английски';
+          heardEl.textContent = '';
+
+          rec.onresult = (ev) => {
+            micBtn.classList.remove('recording');
+            micBtn.textContent = '🎙️ Нажать и произнести вслух';
+            const transcript = ev.results[0][0].transcript || '';
+            heardEl.textContent = `Услышано: «${transcript}»`;
+            submitAnswer(q, { spoken_text: transcript });
+          };
+          rec.onerror = () => {
+            micBtn.classList.remove('recording');
+            micBtn.textContent = '🎙️ Нажать и произнести вслух';
+            heardEl.textContent = 'Не удалось распознать речь — попробуйте снова или нажмите «Пропустить».';
+          };
+          rec.onend = () => {
+            micBtn.classList.remove('recording');
+          };
+          rec.start();
+        } catch {
+          micBtn.classList.remove('recording');
+          showToast('Нет доступа к микрофону — нажмите «Пропустить»', 'info');
+        }
+      });
+    } else {
+      // choice | fill_blank | listening | dialogue
+      if (qType === 'listening' && meta.audio_text) {
+        const playNorm = () => speakEnglish(meta.audio_text, false);
+        const playSlow = () => speakEnglish(meta.audio_text, true);
+        document.getElementById('listenBigBtn').addEventListener('click', playNorm);
+        document.getElementById('listenSlowBtn').addEventListener('click', playSlow);
+        setTimeout(playNorm, 280);
+      }
+      if (qType === 'dialogue' && meta.lines && meta.lines[0]) {
+        document.getElementById('speakDialogueBtn').addEventListener('click', () => speakEnglish(meta.lines[0].en, false));
+      }
+      if (qType === 'choice' && engPhrase) {
+        const sn = document.getElementById('speakNormalBtn');
+        const ss = document.getElementById('speakSlowBtn');
+        if (sn) sn.addEventListener('click', () => speakEnglish(engPhrase, false));
+        if (ss) ss.addEventListener('click', () => speakEnglish(engPhrase, true));
+      }
+
+      overlay.querySelectorAll('.option-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (answered) return;
+          const selectedIndex = Number(btn.dataset.index);
+          if (qType === 'fill_blank') {
+            const slotEl = document.getElementById('blankSlot');
+            if (slotEl) slotEl.textContent = q.options[selectedIndex];
+          }
+          const res = await submitAnswer(q, { selected_index: selectedIndex });
+          if (res) {
+            overlay.querySelectorAll('.option-btn').forEach((b, i) => {
+              b.disabled = true;
+              if (i === res.correct_index) b.classList.add('correct');
+              if (i === selectedIndex && !res.correct) b.classList.add('wrong');
+            });
+          }
+        });
+      });
+    }
   }
 
   renderQuestion();

@@ -15,6 +15,7 @@ const {
   getUserGifts,
 } = require('./db');
 const { verifyTelegramInitData, TelegramBotClient } = require('./telegram');
+const { enrichGenericLessonQuestions } = require('./duolingo_exercises');
 
 // Загрузка простого .env без сторонних пакетов
 function loadEnv() {
@@ -141,14 +142,91 @@ function resolveUserFromRequest(req) {
   return null;
 }
 
-function formatQuestionForClient(q) {
+function normalizeTextForFuzzy(str) {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/i['’]m\b/g, 'i am')
+    .replace(/you['’]re\b/g, 'you are')
+    .replace(/it['’]s\b/g, 'it is')
+    .replace(/don['’]t\b/g, 'do not')
+    .replace(/doesn['’]t\b/g, 'does not')
+    .replace(/can['’]t\b/g, 'cannot')
+    .replace(/i['’]d\b/g, 'i would')
+    .replace(/let['’]s\b/g, 'let us')
+    .replace(/[^a-zа-я0-9\s]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function levenshtein(a, b) {
+  const m = a.length;
+  const n = b.length;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[m][n];
+}
+
+function checkFuzzyTranslation(userText, acceptedList) {
+  const normUser = normalizeTextForFuzzy(userText);
+  if (!normUser) return { ok: false, almost: false };
+  for (const rawAcc of acceptedList) {
+    const normAcc = normalizeTextForFuzzy(rawAcc);
+    if (!normAcc) continue;
+    if (normUser === normAcc) return { ok: true, almost: false };
+    const dist = levenshtein(normUser, normAcc);
+    const maxAllowed = normAcc.length >= 10 ? 2 : normAcc.length >= 5 ? 1 : 0;
+    if (dist <= maxAllowed) return { ok: true, almost: true };
+  }
+  return { ok: false, almost: false };
+}
+
+function checkSpeechMatch(spokenText, targetEn) {
+  const spokenWords = new Set(normalizeTextForFuzzy(spokenText).split(' ').filter(Boolean));
+  const targetWords = normalizeTextForFuzzy(targetEn).split(' ').filter(Boolean);
+  if (!targetWords.length) return true;
+  let hits = 0;
+  for (const tw of targetWords) {
+    if (spokenWords.has(tw)) {
+      hits += 1;
+    } else {
+      for (const sw of spokenWords) {
+        if (levenshtein(sw, tw) <= 1) {
+          hits += 1;
+          break;
+        }
+      }
+    }
+  }
+  return hits / targetWords.length >= 0.6;
+}
+
+function formatQuestionForClient(q, { includeAnswer = false } = {}) {
+  const qType = q.q_type || 'choice';
+  const meta = q.meta || (q.meta_json ? JSON.parse(q.meta_json) : {});
+  const safeMeta = { ...meta };
+  if (!includeAnswer) {
+    delete safeMeta.accepted;
+    delete safeMeta.correct_fix;
+    delete safeMeta.wrong_index;
+  }
   return {
     id: q.id,
     lesson_id: q.lesson_id,
+    q_type: qType,
     prompt: q.prompt,
     hint: q.hint,
     image_url: q.image_url,
-    options: JSON.parse(q.options_json),
+    options: Array.isArray(q.options) ? q.options : JSON.parse(q.options_json || '[]'),
+    meta: safeMeta,
+    is_review: Boolean(q.is_review),
   };
 }
 
@@ -225,7 +303,7 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, { lessons: enriched });
     }
 
-    // 3. Получить вопросы урока
+    // 3. Получить вопросы урока (чередование форматов Duolingo + подмешивание сложного слова из ошибок!)
     const lessonQuestionsMatch = pathname.match(/^\/api\/lessons\/(\d+)\/questions$/);
     if (method === 'GET' && lessonQuestionsMatch) {
       const lessonId = Number(lessonQuestionsMatch[1]);
@@ -235,31 +313,112 @@ async function handleApi(req, res, urlObj) {
       const lesson = db.prepare('SELECT * FROM lessons WHERE id = ?').get(lessonId);
       if (!lesson) return sendJson(res, 404, { error: 'Урок не найден' });
 
-      const questions = db.prepare('SELECT * FROM questions WHERE lesson_id = ? ORDER BY id ASC').all(lessonId);
+      const rawQuestions = db.prepare('SELECT * FROM questions WHERE lesson_id = ? ORDER BY id ASC').all(lessonId);
+      const hasCustomTypes = rawQuestions.some((q) => q.q_type && q.q_type !== 'choice');
+      let prepared = hasCustomTypes
+        ? rawQuestions.map((q) => formatQuestionForClient(q))
+        : enrichGenericLessonQuestions(rawQuestions).map((q) => formatQuestionForClient(q));
+
+      // Повтор сложных слов: подмешиваем 1 вопрос из user_mistakes, если он не из этого же списка
+      const existingIds = new Set(prepared.map((q) => q.id));
+      const hardMistake = db
+        .prepare(`
+          SELECT q.* FROM user_mistakes m
+          JOIN questions q ON q.id = m.question_id
+          WHERE m.user_id = ?
+          ORDER BY m.wrong_count DESC, m.updated_at DESC
+          LIMIT 5
+        `)
+        .all(user.telegram_id)
+        .find((m) => !existingIds.has(m.id));
+
+      if (hardMistake) {
+        prepared.push(formatQuestionForClient({ ...hardMistake, is_review: true }));
+      }
+
       return sendJson(res, 200, {
         lesson,
-        questions: questions.map(formatQuestionForClient),
+        questions: prepared,
       });
     }
 
-    // 4. Проверка ответа на вопрос (обычный урок или тренировка ошибок)
+    // 4. Проверка ответа на вопрос (поддержка всех 9 форматов Duolingo!)
     if (method === 'POST' && pathname === '/api/answer') {
       const body = await readJsonBody(req);
       const questionId = Number(body.question_id);
-      const selectedIndex = Number(body.selected_index);
-      const mode = body.mode || 'lesson'; // 'lesson' | 'mistakes'
+      const mode = body.mode || 'lesson';
+      const clientType = body.q_type || null;
+
+      // Синтетическая карточка match_pairs из обогащённого урока (id < 0)
+      if (questionId < 0 && clientType === 'match_pairs') {
+        return sendJson(res, 200, {
+          correct: true,
+          correct_index: 0,
+          explanation: 'Отлично! Все пары найдены верно.',
+          hearts: user.hearts,
+          is_pro: user.is_pro,
+        });
+      }
 
       const q = db.prepare('SELECT * FROM questions WHERE id = ?').get(questionId);
       if (!q) return sendJson(res, 404, { error: 'Вопрос не найден' });
 
-      const isCorrect = selectedIndex === q.correct_index;
+      const qType = clientType || q.q_type || 'choice';
+      const meta = q.meta_json ? JSON.parse(q.meta_json) : {};
+      const opts = JSON.parse(q.options_json || '[]');
+
+      let isCorrect = false;
+      let almost = false;
+      let correctDisplay = opts[q.correct_index] || '';
+
+      if (qType === 'word_bank') {
+        let expectedWords = meta.answer_words;
+        if (!expectedWords) {
+          const engQuote = (q.prompt || '').match(/«([A-Za-z0-9\s,'?!.-]+)»/);
+          expectedWords = engQuote ? engQuote[1].replace(/[?!.,]/g, '').trim().split(/\s+/) : [];
+        }
+        const userWords = Array.isArray(body.selected_words) ? body.selected_words : [];
+        const normU = normalizeTextForFuzzy(userWords.join(' '));
+        const normE = normalizeTextForFuzzy(expectedWords.join(' '));
+        isCorrect = Boolean(normE && normU === normE);
+        correctDisplay = expectedWords.join(' ');
+      } else if (qType === 'match_pairs') {
+        isCorrect = Boolean(body.matched_all);
+        correctDisplay = 'Все пары собраны';
+      } else if (qType === 'fix_error') {
+        const pickedWrongIdx = Number(body.wrong_index);
+        const pickedFix = String(body.selected_fix || '').trim().toLowerCase();
+        isCorrect = pickedWrongIdx === meta.wrong_index && pickedFix === String(meta.correct_fix || '').toLowerCase();
+        const fixedSentence = Array.isArray(meta.tokens)
+          ? meta.tokens.map((t, i) => (i === meta.wrong_index ? meta.correct_fix : t)).join(' ')
+          : meta.correct_fix;
+        correctDisplay = fixedSentence;
+      } else if (qType === 'free_text') {
+        const accepted = Array.isArray(meta.accepted) && meta.accepted.length ? meta.accepted : [opts[q.correct_index] || ''];
+        const fuzzy = checkFuzzyTranslation(body.text_answer || '', accepted);
+        isCorrect = fuzzy.ok;
+        almost = fuzzy.almost;
+        correctDisplay = meta.display_answer || opts[q.correct_index] || '';
+      } else if (qType === 'speak') {
+        if (body.skipped) {
+          isCorrect = true;
+          almost = true;
+        } else {
+          isCorrect = checkSpeechMatch(body.spoken_text || '', meta.target_en || opts[0] || '');
+        }
+        correctDisplay = meta.target_en || opts[0] || '';
+      } else {
+        // choice | fill_blank | listening | dialogue
+        const selectedIndex = Number(body.selected_index);
+        isCorrect = selectedIndex === q.correct_index;
+      }
+
       let heartsResult = { hearts: user.hearts, is_pro: user.is_pro };
 
       if (!isCorrect) {
         if (mode === 'lesson') {
           heartsResult = consumeHeart(user.telegram_id);
         }
-        // Записываем в «Тренировку ошибок»
         const existingMistake = db
           .prepare('SELECT wrong_count FROM user_mistakes WHERE user_id = ? AND question_id = ?')
           .get(user.telegram_id, questionId);
@@ -277,14 +436,15 @@ async function handleApi(req, res, urlObj) {
             now
           );
         }
-      } else if (mode === 'mistakes') {
-        // Ошибка исправлена — удаляем из списка!
+      } else if (mode === 'mistakes' || body.is_review) {
         db.prepare('DELETE FROM user_mistakes WHERE user_id = ? AND question_id = ?').run(user.telegram_id, questionId);
       }
 
       return sendJson(res, 200, {
         correct: isCorrect,
+        almost,
         correct_index: q.correct_index,
+        correct_display: correctDisplay,
         explanation: q.explanation,
         hearts: heartsResult.hearts,
         is_pro: heartsResult.is_pro,
@@ -334,9 +494,11 @@ async function handleApi(req, res, urlObj) {
       });
     }
 
-    // 6. Режим «Блиц» (60 секунд)
+    // 6. Режим «Блиц» (60 секунд — только быстрые задания с вариантами)
     if (method === 'GET' && pathname === '/api/modes/blitz') {
-      const questions = db.prepare('SELECT * FROM questions ORDER BY RANDOM() LIMIT 20').all();
+      const questions = db
+        .prepare("SELECT * FROM questions WHERE COALESCE(q_type, 'choice') IN ('choice', 'fill_blank', 'listening', 'dialogue') ORDER BY RANDOM() LIMIT 20")
+        .all();
       return sendJson(res, 200, {
         duration_sec: 60,
         questions: questions.map((q) => ({
@@ -711,7 +873,9 @@ async function handleApi(req, res, urlObj) {
 
     if (method === 'POST' && pathname === '/api/duels') {
       const duelId = crypto.randomBytes(3).toString('hex');
-      const questions = db.prepare('SELECT * FROM questions ORDER BY RANDOM() LIMIT 5').all();
+      const questions = db
+        .prepare("SELECT * FROM questions WHERE COALESCE(q_type, 'choice') IN ('choice', 'fill_blank', 'dialogue') ORDER BY RANDOM() LIMIT 5")
+        .all();
       const questionIds = questions.map((q) => q.id);
 
       db.prepare(`

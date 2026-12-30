@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const { buildDuolingoLessonsPatch } = require('./duolingo_exercises');
 
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, 'data');
 if (!fs.existsSync(DATA_DIR)) {
@@ -97,12 +98,14 @@ function initDb() {
     CREATE TABLE IF NOT EXISTS questions (
       id            INTEGER PRIMARY KEY AUTOINCREMENT,
       lesson_id     INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+      q_type        TEXT DEFAULT 'choice',
       prompt        TEXT NOT NULL,
       hint          TEXT,
       image_url     TEXT,
       options_json  TEXT NOT NULL,
       correct_index INTEGER NOT NULL,
-      explanation   TEXT NOT NULL
+      explanation   TEXT NOT NULL,
+      meta_json     TEXT
     );
 
     CREATE TABLE IF NOT EXISTS user_progress (
@@ -200,6 +203,7 @@ function initDb() {
   ensureMigrations();
   seedLessonsAndQuestions();
   seedExtraLessons();
+  upgradeQuestionsToDuolingoFormats();
   upgradeLessonCoversToRealPhotos();
   seedDemoLeaderboardUsers();
 }
@@ -220,6 +224,46 @@ function ensureMigrations() {
   }
   if (!cols.includes('chess_wins')) {
     db.exec('ALTER TABLE users ADD COLUMN chess_wins INTEGER DEFAULT 0');
+  }
+
+  const qCols = db.prepare('PRAGMA table_info(questions)').all().map((c) => c.name);
+  if (!qCols.includes('q_type')) {
+    db.exec("ALTER TABLE questions ADD COLUMN q_type TEXT DEFAULT 'choice'");
+  }
+  if (!qCols.includes('meta_json')) {
+    db.exec('ALTER TABLE questions ADD COLUMN meta_json TEXT');
+  }
+}
+
+function upgradeQuestionsToDuolingoFormats() {
+  // Проверяем, обновляли ли уже ключевые уроки до микса из 9 форматов Duolingo
+  const hasWordBank = db.prepare("SELECT COUNT(*) as c FROM questions WHERE q_type = 'word_bank'").get().c;
+  if (hasWordBank > 0) return;
+
+  const patch = buildDuolingoLessonsPatch();
+  const findLessonByOrder = db.prepare('SELECT id FROM lessons WHERE order_num = ?');
+  const delQuestions = db.prepare('DELETE FROM questions WHERE lesson_id = ?');
+  const insQuestion = db.prepare(`
+    INSERT INTO questions (lesson_id, q_type, prompt, hint, options_json, correct_index, explanation, meta_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  for (const [orderStr, items] of Object.entries(patch)) {
+    const lessonRow = findLessonByOrder.get(Number(orderStr));
+    if (!lessonRow) continue;
+    delQuestions.run(lessonRow.id);
+    for (const item of items) {
+      insQuestion.run(
+        lessonRow.id,
+        item.q_type || 'choice',
+        item.prompt,
+        item.hint || null,
+        JSON.stringify(item.options || []),
+        item.correct_index || 0,
+        item.explanation || '',
+        item.meta ? JSON.stringify(item.meta) : null
+      );
+    }
   }
 }
 
