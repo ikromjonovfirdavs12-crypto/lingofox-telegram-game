@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { SHOP_CATALOG, grantPurchaseItem, getOrCreateUser } = require('./db');
+const { db, SHOP_CATALOG, grantPurchaseItem, getOrCreateUser } = require('./db');
 
 const ASSETS_DIR = path.join(__dirname, 'public', 'assets');
 
@@ -232,9 +232,32 @@ class TelegramBotClient {
           },
         });
         console.log('[Bot] Кнопка меню Mini App привязана к:', this.webappUrl);
+        await this._refreshSavedStartButtons();
       }
     } catch (err) {
       console.warn('[Bot] Не удалось настроить UI бота:', err.message);
+    }
+  }
+
+  /**
+   * Автоматически обновляет ссылку на старых кнопках /start у всех игроков при смене WEBAPP_URL
+   */
+  async _refreshSavedStartButtons() {
+    try {
+      const rows = db
+        .prepare('SELECT telegram_id, last_start_msg_id FROM users WHERE last_start_msg_id IS NOT NULL')
+        .all();
+      for (const row of rows) {
+        await this.apiCall('editMessageReplyMarkup', {
+          chat_id: row.telegram_id,
+          message_id: row.last_start_msg_id,
+          reply_markup: {
+            inline_keyboard: [[{ text: 'Начать играть в LingoFox', web_app: { url: this.webappUrl } }]],
+          },
+        }).catch(() => {});
+      }
+    } catch {
+      // ignore
     }
   }
 
@@ -359,7 +382,16 @@ class TelegramBotClient {
         return;
       }
 
-      await this.sendLocalPhoto(
+      // Удаляем предыдущее приветственное сообщение бота, чтобы в чате не висели старые кнопки
+      const prevRow = db.prepare('SELECT last_start_msg_id FROM users WHERE telegram_id = ?').get(msg.from.id);
+      if (prevRow && prevRow.last_start_msg_id) {
+        await this.apiCall('deleteMessage', {
+          chat_id: msg.chat.id,
+          message_id: prevRow.last_start_msg_id,
+        }).catch(() => {});
+      }
+
+      const sent = await this.sendLocalPhoto(
         msg.chat.id,
         'bot-welcome.jpg',
         `<b>Привет, ${msg.from.first_name}! Добро пожаловать в LingoFox!</b>\n\n` +
@@ -381,6 +413,9 @@ class TelegramBotClient {
           },
         }
       );
+      if (sent && sent.message_id) {
+        db.prepare('UPDATE users SET last_start_msg_id = ? WHERE telegram_id = ?').run(sent.message_id, msg.from.id);
+      }
     }
   }
 }

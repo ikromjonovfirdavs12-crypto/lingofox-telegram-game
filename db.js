@@ -93,6 +93,7 @@ function initDb() {
       active_skin_id    TEXT DEFAULT 'default',
       difficulty        TEXT DEFAULT 'beginner',
       custom_avatar_url TEXT,
+      last_start_msg_id INTEGER,
       lessons_completed INTEGER DEFAULT 0,
       blitz_best_score  INTEGER DEFAULT 0,
       duels_won         INTEGER DEFAULT 0,
@@ -181,6 +182,9 @@ function ensureMigrations() {
   const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!cols.includes('difficulty')) {
     db.exec("ALTER TABLE users ADD COLUMN difficulty TEXT DEFAULT 'beginner'");
+  }
+  if (!cols.includes('last_start_msg_id')) {
+    db.exec('ALTER TABLE users ADD COLUMN last_start_msg_id INTEGER');
   }
 }
 
