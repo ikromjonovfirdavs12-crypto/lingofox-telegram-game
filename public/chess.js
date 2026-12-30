@@ -20,45 +20,45 @@
     {
       level: 1,
       name: 'Линго-Новичок',
-      elo: 400,
+      elo: 250,
       avatar: '/assets/mascot-default.jpg',
-      desc: 'Учебный бот. Играет спокойно и прощает ошибки — идеален для первой победы.',
+      desc: 'Очень лёгкий учебный бот — играет мягко, часто пропускает взятия и даёт учиться.',
       xp: 62,
       color: '#58cc02',
     },
     {
       level: 2,
       name: 'Космонавт',
-      elo: 800,
+      elo: 600,
       avatar: '/assets/mascot-astronaut.jpg',
-      desc: 'Видит незащищённые фигуры и старается выгодно меняться.',
+      desc: 'Лёгкий соперник — иногда забирает фигуры, но часто допускает ошибки.',
       xp: 84,
       color: '#1cb0f6',
     },
     {
       level: 3,
       name: 'Маг Тактики',
-      elo: 1200,
+      elo: 1000,
       avatar: '/assets/mascot-wizard.jpg',
-      desc: 'Борется за центр доски, ищет шахи и тактические удары.',
+      desc: 'Средний уровень — следит за фигурами и борется за центр доски.',
       xp: 106,
       color: '#a855f7',
     },
     {
       level: 4,
       name: 'Кибер-Стратег',
-      elo: 1600,
+      elo: 1450,
       avatar: '/assets/mascot-cyber.jpg',
-      desc: 'Просчитывает комбинации наперёд и наказывает за слабую защиту.',
+      desc: 'Сложный соперник — просчитывает комбинации и наказывает за зевки.',
       xp: 128,
       color: '#0ea5e9',
     },
     {
       level: 5,
       name: 'Гроссмейстер Линго',
-      elo: 2000,
+      elo: 1900,
       avatar: '/assets/icon-crown.svg',
-      desc: 'Максимальный уровень! Глубокий расчёт ходов — настоящий вызов для профи.',
+      desc: 'Максимальный уровень! Глубокий расчёт ходов — настоящий босс для профи.',
       xp: 150,
       color: '#f59e0b',
     },
@@ -337,18 +337,27 @@
     const moves = getAllLegalMoves(board, 'b');
     if (!moves.length) return null;
 
+    // Уровень 1 (ELO 250 — очень лёгкий): старается делать тихие простые ходы и почти не забирает ваши фигуры
     if (botLevel === 1) {
-      const caps = moves.filter((m) => board[m.tr][m.tc]);
-      if (caps.length && Math.random() < 0.35) return caps[Math.floor(Math.random() * caps.length)];
+      const quiet = moves.filter((m) => !board[m.tr][m.tc]);
+      if (quiet.length && Math.random() < 0.85) {
+        // Предпочитает пассивные ходы (с небольшой вероятностью даже подставляет фигуры)
+        quiet.sort((a, b) => evalBlack(applyMove(board, a)) - evalBlack(applyMove(board, b)));
+        const pool = quiet.slice(0, Math.max(3, Math.ceil(quiet.length * 0.6)));
+        return pool[Math.floor(Math.random() * pool.length)];
+      }
       return moves[Math.floor(Math.random() * moves.length)];
     }
 
+    // Уровень 2 (ELO 600 — лёгкий): иногда берёт фигуры, но часто делает случайные ходы
     if (botLevel === 2) {
-      // Picks decent greedy capture/center move with light randomness
+      if (Math.random() < 0.5) {
+        return moves[Math.floor(Math.random() * moves.length)];
+      }
       let best = moves[0];
       let bestS = -Infinity;
       for (const m of moves) {
-        const s = evalBlack(applyMove(board, m)) + Math.random() * 90;
+        const s = evalBlack(applyMove(board, m)) + Math.random() * 340;
         if (s > bestS) {
           bestS = s;
           best = m;
@@ -357,8 +366,26 @@
       return best;
     }
 
-    const depth = botLevel === 3 ? 1 : botLevel === 4 ? 2 : 3;
-    const jitter = botLevel === 3 ? 35 : botLevel === 4 ? 10 : 2;
+    // Уровень 3 (ELO 1000 — средний): 1-ходовая оценка с живыми человеческими неточностями
+    if (botLevel === 3) {
+      if (Math.random() < 0.22) {
+        return moves[Math.floor(Math.random() * moves.length)];
+      }
+      let best = moves[0];
+      let bestS = -Infinity;
+      for (const m of moves) {
+        const s = evalBlack(applyMove(board, m)) + Math.random() * 140;
+        if (s > bestS) {
+          bestS = s;
+          best = m;
+        }
+      }
+      return best;
+    }
+
+    // Уровень 4 (ELO 1450) и Уровень 5 (ELO 1900): alpha-beta minimax
+    const depth = botLevel === 4 ? 2 : 3;
+    const jitter = botLevel === 4 ? 45 : 4;
     moves.sort((a, b) => (board[b.tr][b.tc] ? 1 : 0) - (board[a.tr][a.tc] ? 1 : 0));
 
     let best = moves[0];
