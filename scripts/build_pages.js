@@ -47,6 +47,7 @@ for (const l of lessons) {
       }));
 
   questionsByLesson[String(l.id)] = prepared;
+  l.question_count = prepared.length;
   for (const q of prepared) {
     questionById[String(q.id)] = q;
   }
@@ -107,7 +108,7 @@ for (const fname of ['index.html', 'styles.css', 'app.js', 'chess.js', 'offline_
   if (fname === 'index.html') {
     txt = txt.replace(
       '<script src="./chess.js',
-      `<script>window.LINGOFOX_API_BASE = 'https://lingofox-telegram-game.onrender.com'; window.LINGOFOX_STATIC_HOST = true;</script>\n  <script src="./lessons_bundle.js?v=12"></script>\n  <script src="./offline_engine.js?v=12"></script>\n  <script src="./chess.js`
+      `<script>window.LINGOFOX_API_BASE = 'https://lingofox-telegram-game.onrender.com'; window.LINGOFOX_STATIC_HOST = true;</script>\n  <script src="./lessons_bundle.js?v=13"></script>\n  <script src="./offline_engine.js?v=13"></script>\n  <script src="./chess.js`
     );
   }
   fs.writeFileSync(fpath, txt, 'utf8');

@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { buildDuolingoLessonsPatch } = require('./duolingo_exercises');
+const { getExtraCurriculumLessons } = require('./curriculum_pack');
 
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, 'data');
 if (!fs.existsSync(DATA_DIR)) {
@@ -701,16 +702,18 @@ function seedExtraLessons() {
     },
   ];
 
+  const allExtraLessons = [...extraLessons, ...getExtraCurriculumLessons()];
+
   const insertLesson = db.prepare(`
     INSERT INTO lessons (level_num, level_title, order_num, title, subtitle, cover_url, xp_reward, coin_reward)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insertQuestion = db.prepare(`
-    INSERT INTO questions (lesson_id, prompt, hint, options_json, correct_index, explanation)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO questions (lesson_id, q_type, prompt, hint, options_json, correct_index, explanation, meta_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  for (const lesson of extraLessons) {
+  for (const lesson of allExtraLessons) {
     if (existingOrders.has(lesson.order_num)) continue;
     const info = insertLesson.run(
       lesson.level_num,
@@ -726,11 +729,13 @@ function seedExtraLessons() {
     for (const q of lesson.questions) {
       insertQuestion.run(
         lessonId,
+        q.q_type || 'choice',
         q.prompt,
         q.hint || null,
         JSON.stringify(q.options),
         q.correct_index,
-        q.explanation
+        q.explanation,
+        q.meta ? JSON.stringify(q.meta) : null
       );
     }
   }

@@ -286,8 +286,15 @@
     if (method === 'POST' && url === '/api/answer') {
       const qid = Number(body.question_id);
       const qType = body.q_type || 'choice';
-      if (qid < 0 && (qType === 'match_pairs' || qType === 'teach')) {
-        return { correct: true, correct_index: 0, explanation: 'Отлично!', hearts: s.hearts, is_pro: isPro(s) };
+      if (qid < 0 && (qType === 'match_pairs' || qType === 'teach' || qType === 'speak')) {
+        return {
+          correct: true,
+          almost: Boolean(body.skipped),
+          correct_index: 0,
+          explanation: qType === 'speak' ? 'Отличная тренировка произношения!' : 'Отлично!',
+          hearts: s.hearts,
+          is_pro: isPro(s),
+        };
       }
       const q = bundle.questionById[String(qid)];
       if (!q) throw new Error('Вопрос не найден');

@@ -401,6 +401,13 @@ async function handleApi(req, res, urlObj) {
       const levelDiffMap = { 1: 'beginner', 2: 'intermediate', 3: 'pro' };
       const prevCompletedByLevel = new Map();
 
+      const qCounts = new Map(
+        db
+          .prepare('SELECT lesson_id, COUNT(*) as c, SUM(CASE WHEN q_type != \'choice\' THEN 1 ELSE 0 END) as custom_c FROM questions GROUP BY lesson_id')
+          .all()
+          .map((r) => [r.lesson_id, r.custom_c > 0 ? r.c : r.c + 3])
+      );
+
       const enriched = lessons.map((lesson) => {
         const prog = progressMap.get(lesson.id);
         const completed = Boolean(prog);
@@ -411,6 +418,7 @@ async function handleApi(req, res, urlObj) {
         return {
           ...lesson,
           difficulty: levelDiffMap[lesson.level_num] || 'beginner',
+          question_count: qCounts.get(lesson.id) || 8,
           completed,
           unlocked,
           stars: prog ? prog.stars : 0,
@@ -467,12 +475,18 @@ async function handleApi(req, res, urlObj) {
       const mode = body.mode || 'lesson';
       const clientType = body.q_type || null;
 
-      // Синтетическая карточка match_pairs или teach из обогащённого урока (id < 0)
-      if (questionId < 0 && (clientType === 'match_pairs' || clientType === 'teach')) {
+      // Синтетическая карточка match_pairs, teach или speak из обогащённого урока (id < 0)
+      if (questionId < 0 && (clientType === 'match_pairs' || clientType === 'teach' || clientType === 'speak')) {
         return sendJson(res, 200, {
           correct: true,
+          almost: Boolean(body.skipped),
           correct_index: 0,
-          explanation: clientType === 'teach' ? 'Слова изучены! Переходим к практике.' : 'Отлично! Все пары найдены верно.',
+          explanation:
+            clientType === 'teach'
+              ? 'Слова изучены! Переходим к практике.'
+              : clientType === 'speak'
+                ? 'Отличная тренировка произношения!'
+                : 'Отлично! Все пары найдены верно.',
           hearts: user.hearts,
           is_pro: user.is_pro,
         });

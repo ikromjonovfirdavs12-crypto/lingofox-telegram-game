@@ -534,6 +534,23 @@ function enrichGenericLessonQuestions(questions) {
     });
   }
 
+  // Финальный голосовой тренажёр по ключевой фразе урока
+  if (teachCards.length > 0 && teachCards[0].en && /[A-Za-z]/.test(teachCards[0].en)) {
+    enriched.push({
+      id: -(questions[0].lesson_id * 100 + 2),
+      q_type: 'speak',
+      prompt: `Голосовой ответ: произнесите вслух «${teachCards[0].en}»`,
+      hint: 'Нажмите микрофон и скажите фразу (или пропустите, если неудобно)',
+      options: [teachCards[0].en],
+      correct_index: 0,
+      explanation: `«${teachCards[0].en}» — «${teachCards[0].ru}». Отличная тренировка речи!`,
+      meta: {
+        target_en: teachCards[0].en,
+        translation_ru: teachCards[0].ru,
+      },
+    });
+  }
+
   return enriched;
 }
 

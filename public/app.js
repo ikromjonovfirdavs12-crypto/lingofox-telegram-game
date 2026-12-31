@@ -640,7 +640,7 @@ function renderLearnTab() {
   const dailyGoalPct = Math.min(100, Math.round(((u.weekly_xp % 100) / 100) * 100) || (u.weekly_xp >= 100 ? 100 : 12));
 
   const cardsHtml = filteredLessons
-    .map((l) => {
+    .map((l, idx) => {
       const isCurrent = l.unlocked && !l.completed;
       const cls = l.completed ? 'completed' : isCurrent ? 'current' : 'locked';
       const cta = l.completed
@@ -648,17 +648,18 @@ function renderLearnTab() {
         : l.unlocked
           ? `<div class="lesson-cta go"><img src="/assets/icon-play.svg" alt="Играть" /></div>`
           : `<div class="lesson-cta lock"><img src="/assets/icon-lock.svg" alt="Закрыто" /></div>`;
+      const qCount = l.question_count || 8;
 
       return `
         <div class="lesson-card ${cls}" data-lesson-id="${l.id}" data-unlocked="${l.unlocked}">
           ${isCurrent ? '<div class="start-float-badge">СТАРТ</div>' : ''}
           <img src="${escapeHtml(l.cover_url)}" alt="${escapeHtml(l.title)}" class="lesson-cover" />
           <div class="lesson-meta">
-            <h3>${escapeHtml(l.title)}</h3>
+            <h3>${idx + 1}. ${escapeHtml(l.title)}</h3>
             <p>${escapeHtml(l.subtitle)}</p>
             <div class="lesson-tags">
               <span class="tag-xp">+${l.xp_reward} XP</span>
-              ${l.completed ? renderStarsIcons(l.stars, 3) : '<span style="color:var(--text-muted)">5 вопросов</span>'}
+              ${l.completed ? renderStarsIcons(l.stars, 3) : `<span style="color:var(--text-muted)">${qCount} заданий</span>`}
             </div>
           </div>
           ${cta}
