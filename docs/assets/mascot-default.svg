@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="foxBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E8FAD4"/>
+      <stop offset="100%" stop-color="#C8F29A"/>
+    </linearGradient>
+    <linearGradient id="foxFur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF9F2E"/>
+      <stop offset="100%" stop-color="#F26B1D"/>
+    </linearGradient>
+  </defs>
+  <circle cx="64" cy="64" r="60" fill="url(#foxBg)"/>
+  <!-- Ears -->
+  <path d="M26 56 L22 18 L52 38 Z" fill="url(#foxFur)" stroke="#C94E0B" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M30 48 L28 27 L46 39 Z" fill="#FFE0B5"/>
+  <path d="M102 56 L106 18 L76 38 Z" fill="url(#foxFur)" stroke="#C94E0B" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M98 48 L100 27 L82 39 Z" fill="#FFE0B5"/>
+  <!-- Head -->
+  <ellipse cx="64" cy="70" rx="42" ry="35" fill="url(#foxFur)" stroke="#C94E0B" stroke-width="3"/>
+  <!-- Cheeks -->
+  <path d="M24 72 C24 94 42 104 64 104 C86 104 104 94 104 72 C92 78 78 72 64 82 C50 72 36 78 24 72 Z" fill="#FFF8EE"/>
+  <!-- Eyes -->
+  <circle cx="48" cy="64" r="7.5" fill="#1F2937"/>
+  <circle cx="80" cy="64" r="7.5" fill="#1F2937"/>
+  <circle cx="45.5" cy="61.5" r="2.6" fill="#FFFFFF"/>
+  <circle cx="77.5" cy="61.5" r="2.6" fill="#FFFFFF"/>
+  <!-- Nose & Smile -->
+  <ellipse cx="64" cy="77" rx="6" ry="4.5" fill="#2A1F1D"/>
+  <path d="M56 85 Q64 93 72 85" fill="none" stroke="#2A1F1D" stroke-width="3.2" stroke-linecap="round"/>
+  <!-- Blush -->
+  <ellipse cx="36" cy="77" rx="6" ry="3.5" fill="#FF9AA2" opacity="0.65"/>
+  <ellipse cx="92" cy="77" rx="6" ry="3.5" fill="#FF9AA2" opacity="0.65"/>
+  <!-- Cute green scarf -->
+  <path d="M36 98 Q64 112 92 98 L96 110 Q64 122 32 110 Z" fill="#58CC02" stroke="#3FA000" stroke-width="2.5"/>
+</svg>

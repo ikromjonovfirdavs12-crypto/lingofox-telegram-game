@@ -320,7 +320,30 @@ function showToast(message, type = 'info') {
   setTimeout(() => el.remove(), 2900);
 }
 
+const API_BASE = window.LINGOFOX_API_BASE || '';
+let renderCloudReady = !window.LINGOFOX_STATIC_HOST;
+
 async function apiFetch(url, options = {}) {
+  const isStaticHost = Boolean(window.LINGOFOX_STATIC_HOST && window.LingoOfflineEngine);
+  const needsLiveCloud =
+    url.startsWith('/api/payments/') ||
+    url.startsWith('/api/duels') ||
+    url.startsWith('/api/chess/games') ||
+    url.startsWith('/api/media/') ||
+    url.startsWith('/api/sync/');
+
+  // На GitHub Pages (мгновенный режим 0.2 сек без сна Render!):
+  // Все уроки, 9 форматов Duolingo, Шахматы с ботами/уроками, Блиц, Профиль и Промокод работают МГНОВЕННО локально + синхронизируются с облаком!
+  if (isStaticHost && !needsLiveCloud) {
+    const localRes = window.LingoOfflineEngine.handleLocalApi(url, options);
+    if (localRes !== null) {
+      if (renderCloudReady && (options.method === 'POST' || url.includes('/complete') || url.includes('/finish'))) {
+        syncLocalProgressToRender();
+      }
+      return localRes;
+    }
+  }
+
   const headers = {
     'Content-Type': 'application/json',
     ...(options.headers || {}),
@@ -331,12 +354,56 @@ async function apiFetch(url, options = {}) {
     headers['X-Demo-User-Id'] = String(state.demoUserId);
   }
 
-  const res = await fetch(url, { ...options, headers });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || `Ошибка сервера (${res.status})`);
+  const targetUrl = url.startsWith('http') ? url : `${API_BASE}${url}`;
+  try {
+    const res = await fetch(targetUrl, { ...options, headers });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Ошибка сервера (${res.status})`);
+    }
+    return data;
+  } catch (err) {
+    if (isStaticHost && !needsLiveCloud) {
+      const fallback = window.LingoOfflineEngine.handleLocalApi(url, options);
+      if (fallback !== null) return fallback;
+    }
+    if (isStaticHost && url === '/api/duels' && (!options.method || options.method === 'GET')) {
+      return { duels: [] };
+    }
+    throw err;
   }
-  return data;
+}
+
+let lastCloudSyncAt = 0;
+async function syncLocalProgressToRender() {
+  if (!window.LINGOFOX_STATIC_HOST || !window.LingoOfflineEngine || !API_BASE) return;
+  if (Date.now() - lastCloudSyncAt < 4000) return;
+  lastCloudSyncAt = Date.now();
+  try {
+    const snap = window.LingoOfflineEngine.getSnapshotForServer();
+    const headers = { 'Content-Type': 'application/json' };
+    if (tg && tg.initData) headers['X-Telegram-Init-Data'] = tg.initData;
+    else headers['X-Demo-User-Id'] = String(state.demoUserId);
+    await fetch(`${API_BASE}/api/sync/restore`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(snap),
+    });
+  } catch {
+    // ignore background sync error
+  }
+}
+
+function wakeRenderSilentlyInBackground() {
+  if (!window.LINGOFOX_STATIC_HOST || !API_BASE) return;
+  fetch(`${API_BASE}/health`)
+    .then((r) => {
+      if (r.ok) {
+        renderCloudReady = true;
+        syncLocalProgressToRender();
+      }
+    })
+    .catch(() => {});
 }
 
 function formatTimer(sec) {
@@ -3128,12 +3195,20 @@ async function init() {
   document.getElementById('musicToggleBtn').addEventListener('click', toggleMusic);
   document.getElementById('exitMiniAppBtn').addEventListener('click', exitMiniAppCleanly);
 
-  await loadAllData({ skipBackupSave: true });
-  const restored = await CloudBackup.restoreIfNeeded();
-  if (restored) {
+  if (window.LINGOFOX_STATIC_HOST && window.LingoOfflineEngine) {
+    // Сначала подгружаем вечный прогресс из Telegram CloudStorage, затем мгновенно рисуем всю игру!
+    const cloudSnap = await CloudBackup.read();
+    if (cloudSnap) window.LingoOfflineEngine.mergeFromCloudBackup(cloudSnap);
     await loadAllData();
+    wakeRenderSilentlyInBackground();
   } else {
-    CloudBackup.save();
+    await loadAllData({ skipBackupSave: true });
+    const restored = await CloudBackup.restoreIfNeeded();
+    if (restored) {
+      await loadAllData();
+    } else {
+      CloudBackup.save();
+    }
   }
   startHeartRegenTicker();
 

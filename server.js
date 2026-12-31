@@ -45,6 +45,10 @@ const AUTO_CLOUD_URL =
   (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : '') ||
   (process.env.KOYEB_PUBLIC_DOMAIN ? `https://${process.env.KOYEB_PUBLIC_DOMAIN}` : '');
 const WEBAPP_URL = (AUTO_CLOUD_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
+const MINIAPP_URL = (
+  process.env.MINIAPP_URL ||
+  (WEBAPP_URL.includes('onrender.com') ? 'https://ikromjonovfirdavs12-crypto.github.io/lingofox-telegram-game/' : WEBAPP_URL)
+).replace(/\/+$/, '');
 const BOT_USERNAME = process.env.BOT_USERNAME || 'LingoFoxPlayBot';
 const DEMO_MODE = process.env.DEMO_MODE !== 'false';
 
@@ -63,6 +67,7 @@ const OWNER_PRO_CODE = (process.env.OWNER_PRO_CODE || 'ТУКИ ТУКУ').trim(
 const bot = new TelegramBotClient({
   token: BOT_TOKEN,
   webappUrl: WEBAPP_URL,
+  miniAppUrl: MINIAPP_URL,
   botUsername: BOT_USERNAME,
   adminIds: ADMIN_IDS,
 });
@@ -82,9 +87,16 @@ const MIME_TYPES = {
   '.wav': 'audio/wav',
 };
 
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Telegram-Init-Data, X-Demo-User-Id',
+};
+
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
+    ...CORS_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
   });
@@ -1366,9 +1378,13 @@ function serveStatic(req, res, pathname) {
 }
 
 const server = http.createServer(async (req, res) => {
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, CORS_HEADERS);
+    return res.end();
+  }
   const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   if (urlObj.pathname === '/health') {
-    return sendJson(res, 200, { ok: true, bot_live: bot.enabled, bot_mode: bot.mode, webapp_url: WEBAPP_URL });
+    return sendJson(res, 200, { ok: true, bot_live: bot.enabled, bot_mode: bot.mode, webapp_url: WEBAPP_URL, miniapp_url: MINIAPP_URL });
   }
   if (req.method === 'POST' && urlObj.pathname === '/telegram-webhook') {
     const headerSecret = req.headers['x-telegram-bot-api-secret-token'] || '';

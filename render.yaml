@@ -9,6 +9,8 @@ services:
         sync: false
       - key: BOT_USERNAME
         value: LingoFoxPlayBot
+      - key: MINIAPP_URL
+        value: https://ikromjonovfirdavs12-crypto.github.io/lingofox-telegram-game
       - key: ADMIN_IDS
         value: "6314842175"
       - key: OWNER_PRO_CODE

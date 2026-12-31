@@ -41,9 +41,10 @@ function verifyTelegramInitData(initData, botToken) {
 }
 
 class TelegramBotClient {
-  constructor({ token, webappUrl, botUsername = 'LingoFoxPlayBot', adminIds = [] }) {
+  constructor({ token, webappUrl, miniAppUrl, botUsername = 'LingoFoxPlayBot', adminIds = [] }) {
     this.token = token || '';
     this.webappUrl = webappUrl || 'http://localhost:3000';
+    this.miniAppUrl = (miniAppUrl || this.webappUrl).replace(/\/+$/, '');
     this.botUsername = botUsername;
     this.adminIds = new Set(adminIds.map((id) => Number(id)).filter(Boolean));
     this.offset = 0;
@@ -281,15 +282,15 @@ class TelegramBotClient {
 
       await this.setBotProfilePhoto('mascot-default.jpg');
 
-      if (this.webappUrl.startsWith('https://')) {
+      if (this.miniAppUrl.startsWith('https://')) {
         await this.apiCall('setChatMenuButton', {
           menu_button: {
             type: 'web_app',
             text: 'Играть',
-            web_app: { url: this.webappUrl },
+            web_app: { url: `${this.miniAppUrl}/` },
           },
         });
-        console.log('[Bot] Кнопка меню Mini App привязана к:', this.webappUrl);
+        console.log('[Bot] Кнопка меню Mini App привязана к:', this.miniAppUrl);
         await this._refreshSavedStartButtons();
       }
     } catch (err) {
@@ -310,7 +311,7 @@ class TelegramBotClient {
           chat_id: row.telegram_id,
           message_id: row.last_start_msg_id,
           reply_markup: {
-            inline_keyboard: [[{ text: 'Начать играть в LingoFox', web_app: { url: this.webappUrl } }]],
+            inline_keyboard: [[{ text: 'Начать играть в LingoFox', web_app: { url: `${this.miniAppUrl}/` } }]],
           },
         }).catch(() => {});
       }
@@ -390,7 +391,7 @@ class TelegramBotClient {
             }</b>.`,
             {
               reply_markup: {
-                inline_keyboard: [[{ text: 'Открыть LingoFox PRO', web_app: { url: this.webappUrl } }]],
+                inline_keyboard: [[{ text: 'Открыть LingoFox PRO', web_app: { url: `${this.miniAppUrl}/` } }]],
               },
             }
           );
@@ -402,7 +403,7 @@ class TelegramBotClient {
               `• Жизни не тратятся\n• +25% к XP\n• Открыты все скины Линго`,
             {
               reply_markup: {
-                inline_keyboard: [[{ text: 'Открыть LingoFox PRO', web_app: { url: this.webappUrl } }]],
+                inline_keyboard: [[{ text: 'Открыть LingoFox PRO', web_app: { url: `${this.miniAppUrl}/` } }]],
               },
             }
           );
@@ -429,7 +430,7 @@ class TelegramBotClient {
         `👑 <b>Личный PRO активирован для вас!</b>\n\nАктивен до: <b>${new Date(u.pro_until).toLocaleDateString('ru-RU')}</b>\n• Жизни не тратятся\n• +25% к XP\n• Открыты все скины Линго`,
         {
           reply_markup: {
-            inline_keyboard: [[{ text: 'Открыть LingoFox PRO', web_app: { url: this.webappUrl } }]],
+            inline_keyboard: [[{ text: 'Открыть LingoFox PRO', web_app: { url: `${this.miniAppUrl}/` } }]],
           },
         }
       );
@@ -521,7 +522,7 @@ class TelegramBotClient {
             `🎁 <b>Вам подарили ${res.item.title}!</b>\n\nОтправитель: <b>${msg.from.first_name}</b>\nПодписка уже активирована на <b>${res.item.days} дней</b> — открывайте игру!`,
             {
               reply_markup: {
-                inline_keyboard: [[{ text: 'Открыть LingoFox PRO', web_app: { url: this.webappUrl } }]],
+                inline_keyboard: [[{ text: 'Открыть LingoFox PRO', web_app: { url: `${this.miniAppUrl}/` } }]],
               },
             }
           );
@@ -542,7 +543,7 @@ class TelegramBotClient {
               reply_markup: {
                 inline_keyboard: [
                   [{ text: '📤 Отправить подарок другу', url: shareUrl }],
-                  [{ text: 'Открыть LingoFox', web_app: { url: this.webappUrl } }],
+                  [{ text: 'Открыть LingoFox', web_app: { url: `${this.miniAppUrl}/` } }],
                 ],
               },
             }
@@ -558,7 +559,7 @@ class TelegramBotClient {
         `<b>Оплата Telegram Stars прошла успешно!</b>\n\nПодписка «${result.item.title}» (${result.item.days} дн.) активирована на вашем аккаунте.\nНажмите кнопку ниже, чтобы вернуться в LingoFox!`,
         {
           reply_markup: {
-            inline_keyboard: [[{ text: 'Открыть LingoFox', web_app: { url: this.webappUrl } }]],
+            inline_keyboard: [[{ text: 'Открыть LingoFox', web_app: { url: `${this.miniAppUrl}/` } }]],
           },
         }
       );
@@ -585,7 +586,7 @@ class TelegramBotClient {
           `• Рекорд Блица: <b>${u.blitz_best_score}</b>`,
         {
           reply_markup: {
-            inline_keyboard: [[{ text: 'Открыть LingoFox', web_app: { url: this.webappUrl } }]],
+            inline_keyboard: [[{ text: 'Открыть LingoFox', web_app: { url: `${this.miniAppUrl}/` } }]],
           },
         }
       );
@@ -614,7 +615,7 @@ class TelegramBotClient {
               `• Жизни не тратятся\n• +25% к XP\n• Открыты все скины маскота\n• 15 уроков, Блиц, Дуэли и Шахматы`,
             {
               reply_markup: {
-                inline_keyboard: [[{ text: 'Начать играть с PRO', web_app: { url: this.webappUrl } }]],
+                inline_keyboard: [[{ text: 'Начать играть с PRO', web_app: { url: `${this.miniAppUrl}/` } }]],
               },
             }
           );
@@ -644,7 +645,7 @@ class TelegramBotClient {
               `• Жизни не тратятся\n• +25% к XP\n• Открыты все 3D-скины Линго`,
             {
               reply_markup: {
-                inline_keyboard: [[{ text: 'Начать играть в LingoFox PRO', web_app: { url: this.webappUrl } }]],
+                inline_keyboard: [[{ text: 'Начать играть в LingoFox PRO', web_app: { url: `${this.miniAppUrl}/` } }]],
               },
             }
           );
@@ -657,7 +658,7 @@ class TelegramBotClient {
         } else {
           await this.sendMessage(msg.chat.id, `⚠️ ${claim.error}`, {
             reply_markup: {
-              inline_keyboard: [[{ text: 'Открыть LingoFox', web_app: { url: this.webappUrl } }]],
+              inline_keyboard: [[{ text: 'Открыть LingoFox', web_app: { url: `${this.miniAppUrl}/` } }]],
             },
           });
         }
@@ -666,7 +667,7 @@ class TelegramBotClient {
 
       if (startArg.startsWith('chess_')) {
         const chessId = startArg.replace('chess_', '').trim();
-        const chessUrl = `${this.webappUrl}/?startapp=chess_${chessId}`;
+        const chessUrl = `${this.miniAppUrl}/?startapp=chess_${chessId}`;
         await this.sendLocalPhoto(
           msg.chat.id,
           path.join('photos', 'hero-study.jpg'),
@@ -682,7 +683,7 @@ class TelegramBotClient {
 
       if (startArg.startsWith('duel_')) {
         const duelId = startArg.replace('duel_', '');
-        const duelUrl = `${this.webappUrl}/?startapp=duel_${duelId}`;
+        const duelUrl = `${this.miniAppUrl}/?startapp=duel_${duelId}`;
         await this.sendLocalPhoto(
           msg.chat.id,
           path.join('photos', 'hero-study.jpg'),
@@ -720,7 +721,7 @@ class TelegramBotClient {
               [
                 {
                   text: 'Начать играть в LingoFox',
-                  web_app: { url: this.webappUrl },
+                  web_app: { url: `${this.miniAppUrl}/` },
                 },
               ],
             ],
